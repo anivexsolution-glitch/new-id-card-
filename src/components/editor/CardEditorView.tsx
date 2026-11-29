@@ -18,7 +18,6 @@ import {
 import { CR80Card } from '../cards/CR80Card';
 import { buildStudentQrPayload } from '../cards/CardDesignSystem';
 import { exportElementAsPng, exportSingleCardPdf, formatExportError } from '../../utils/export';
-import { isValidityDateExpired } from '../../utils/qrCodeGenerator';
 import { StatusText } from '../ui/EnterpriseUI';
 import {
   ArrowLeft,
@@ -55,7 +54,6 @@ import {
   CheckSquare,
   Square,
   Shield,
-  ShieldAlert,
   ExternalLink,
   Sparkles,
 } from 'lucide-react';
@@ -2570,46 +2568,6 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
               </button>
             </div>
           </div>
-
-          {(() => {
-            const rawStatus = activeStudent.cardStatus || 'active';
-            const isDateExpired =
-              rawStatus === 'active' &&
-              isValidityDateExpired(activeStudent.validUntil || schoolSettings.defaultCardValidUntil);
-            const effStatus = isDateExpired ? 'expired' : rawStatus;
-            if (effStatus === 'active') return null;
-            return (
-              <div
-                className={`px-4 py-2 border-b text-xs flex items-center justify-between gap-3 ${
-                  effStatus === 'lost'
-                    ? 'bg-rose-50 border-rose-200 text-rose-900'
-                    : effStatus === 'expired'
-                    ? 'bg-amber-50 border-amber-200 text-amber-900'
-                    : 'bg-slate-200 border-slate-300 text-slate-900'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span className="font-semibold truncate">
-                    {effStatus === 'lost'
-                      ? 'Warning: This card is marked LOST — live QR scans show DO NOT HONOR.'
-                      : effStatus === 'expired'
-                      ? 'Notice: Card validity has expired — QR verification shows EXPIRED.'
-                      : 'Notice: Card is currently SUSPENDED on live verification.'}
-                  </span>
-                </div>
-                {onOpenLiveVerification && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenLiveVerification(activeStudent)}
-                    className="text-[11px] font-bold underline shrink-0"
-                  >
-                    Preview Live Status
-                  </button>
-                )}
-              </div>
-            );
-          })()}
 
           {/* Canvas Viewport */}
           <div

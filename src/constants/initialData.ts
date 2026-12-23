@@ -531,6 +531,9 @@ export const DEMO_STUDENTS: Student[] = [
     emergencyContact: '+91 98765 43211',
     isCardGenerated: true,
     generatedDate: '2025-04-10',
+    attendanceToken: '5-ku4lU5QyoqWfhRAVUXFjgzC5ZOBCrEZEie18wRHeE',
+    attendanceTokenVersion: 1,
+    attendanceTokenAssignedAt: '2025-04-01T10:00:00Z',
     createdAt: '2025-04-01T10:00:00Z',
   },
   {
@@ -552,6 +555,9 @@ export const DEMO_STUDENTS: Student[] = [
     emergencyContact: '+91 98112 34568',
     isCardGenerated: true,
     generatedDate: '2025-04-10',
+    attendanceToken: 'U8lhld0f16nHF5ITMVCw8tRVD9qMT2KLntQ1zYU2Kf4',
+    attendanceTokenVersion: 1,
+    attendanceTokenAssignedAt: '2025-04-01T10:05:00Z',
     createdAt: '2025-04-01T10:05:00Z',
   },
   {
@@ -573,6 +579,9 @@ export const DEMO_STUDENTS: Student[] = [
     emergencyContact: '+91 97170 88992',
     isCardGenerated: true,
     generatedDate: '2025-04-11',
+    attendanceToken: '5vkvUxjkvanMfPr2ekF8TkfuUOYwoo1lqipfG-DR6j4',
+    attendanceTokenVersion: 1,
+    attendanceTokenAssignedAt: '2025-04-02T09:30:00Z',
     createdAt: '2025-04-02T09:30:00Z',
   },
   {
@@ -593,6 +602,9 @@ export const DEMO_STUDENTS: Student[] = [
     idCardNumber: 'SCH-2025-0633',
     emergencyContact: '+91 98991 22335',
     isCardGenerated: false,
+    attendanceToken: 'qLcwd6-8UC-WV0uFLqsc7yT2ImMHeWDlbl_Ksv7tBNY',
+    attendanceTokenVersion: 1,
+    attendanceTokenAssignedAt: '2025-04-03T11:15:00Z',
     createdAt: '2025-04-03T11:15:00Z',
   },
   {
@@ -613,6 +625,9 @@ export const DEMO_STUDENTS: Student[] = [
     idCardNumber: 'SCH-2025-0780',
     emergencyContact: '+91 99580 11446',
     isCardGenerated: false,
+    attendanceToken: 'YCa49TL6Z4jit8dz0BJpgojzOI5cUho0VMpRZJvhWK0',
+    attendanceTokenVersion: 1,
+    attendanceTokenAssignedAt: '2025-04-04T14:20:00Z',
     createdAt: '2025-04-04T14:20:00Z',
   },
 ];

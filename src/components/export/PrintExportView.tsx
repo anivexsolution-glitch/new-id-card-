@@ -10,6 +10,7 @@ import {
 import { TEMPLATE_REGISTRY, getPairedTemplateId } from '../../constants/initialData';
 import { CR80Card } from '../cards/CR80Card';
 import { exportMultiCardA4Pdf, formatExportError } from '../../utils/export';
+import { isValidAttendanceToken } from '../../utils/attendanceQr';
 import { CardSurface, EmptyState, PageHeader, StatusText } from '../ui/EnterpriseUI';
 import {
   Printer,
@@ -30,6 +31,8 @@ interface PrintExportViewProps {
   savedCustomTemplates?: SavedCustomTemplate[];
   onMarkCardsAsGenerated: (studentIds: string[]) => void;
   onLogExport?: (entry: Omit<ExportHistoryRecord, 'id' | 'timestamp'>) => void;
+  onGenerateMissingTokens?: () => void;
+  isGeneratingTokens?: boolean;
 }
 
 export const PrintExportView: React.FC<PrintExportViewProps> = ({
@@ -38,6 +41,8 @@ export const PrintExportView: React.FC<PrintExportViewProps> = ({
   savedCustomTemplates = [],
   onMarkCardsAsGenerated,
   onLogExport,
+  onGenerateMissingTokens,
+  isGeneratingTokens = false,
 }) => {
   const defaultOrientation: 'portrait' | 'landscape' = schoolSettings.defaultTemplateId
     ? schoolSettings.defaultTemplateId.startsWith('portrait_')
@@ -55,6 +60,7 @@ export const PrintExportView: React.FC<PrintExportViewProps> = ({
   );
   const [printSide, setPrintSide] = useState<'front' | 'back' | 'both'>('front');
   const [showCropMarks, setShowCropMarks] = useState<boolean>(true);
+  const [mirrorDuplexBack, setMirrorDuplexBack] = useState<boolean>(false);
   const [cardGapMm, setCardGapMm] = useState<number>(4);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportSuccessMsg, setExportSuccessMsg] = useState<string>('');
@@ -188,6 +194,18 @@ export const PrintExportView: React.FC<PrintExportViewProps> = ({
   }, [printerPreset, activeDesignOrientation]);
 
   const selectedStudents = students.filter((s) => selectedStudentIds.includes(s.id));
+  const missingTokenCount = selectedStudents.filter(
+    (s) => !isValidAttendanceToken(s.attendanceToken)
+  ).length;
+
+  const gridColumns =
+    printerPreset === 'a4_9_portrait'
+      ? 3
+      : printerPreset === 'pvc_tray_5'
+      ? 5
+      : printerPreset === 'single_cr80'
+      ? 1
+      : 2;
 
   const CARDS_PER_PAGE = presetConfig.cardsPerPage;
   const chunkedPages: Student[][] = [];
@@ -467,16 +485,30 @@ export const PrintExportView: React.FC<PrintExportViewProps> = ({
 
         {/* Guides & Spacing */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#E3E7EB] text-xs">
-          <label className="inline-flex items-center gap-2 text-[#202B38] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showCropMarks}
-              onChange={(e) => setShowCropMarks(e.target.checked)}
-              className="rounded accent-[#24364B]"
-            />
-            <Scissors className="w-3.5 h-3.5 text-[#536477]" />
-            <span>Cutting Marks / Alignment Guides</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-[#202B38] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showCropMarks}
+                onChange={(e) => setShowCropMarks(e.target.checked)}
+                className="rounded accent-[#24364B]"
+              />
+              <Scissors className="w-3.5 h-3.5 text-[#536477]" />
+              <span>Cutting Marks / Alignment Guides</span>
+            </label>
+
+            {printSide === 'both' && gridColumns > 1 && (
+              <label className="inline-flex items-center gap-2 text-[#202B38] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mirrorDuplexBack}
+                  onChange={(e) => setMirrorDuplexBack(e.target.checked)}
+                  className="rounded accent-[#24364B]"
+                />
+                <span>Mirror Back Columns (Long-Edge Duplex)</span>
+              </label>
+            )}
+          </div>
 
           <div className="flex items-center gap-3">
             <span className="text-[#536477] font-mono tabular-nums">
@@ -493,6 +525,28 @@ export const PrintExportView: React.FC<PrintExportViewProps> = ({
             />
           </div>
         </div>
+
+        {(printSide === 'back' || printSide === 'both') && missingTokenCount > 0 && (
+          <div className="p-3 rounded-lg bg-[#C18A38]/10 border border-[#C18A38]/30 flex flex-wrap items-center justify-between gap-3 text-xs text-[#202B38]">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-[#C18A38] shrink-0" />
+              <span>
+                <strong>{missingTokenCount}</strong> selected student record
+                {missingTokenCount === 1 ? ' is' : 's are'} missing a persisted attendance QR token.
+              </span>
+            </div>
+            {onGenerateMissingTokens && (
+              <button
+                type="button"
+                onClick={onGenerateMissingTokens}
+                disabled={isGeneratingTokens}
+                className="px-3 py-1.5 rounded-lg bg-[#24364B] hover:bg-[#304A64] disabled:opacity-50 text-white text-xs font-semibold shrink-0 transition-colors"
+              >
+                {isGeneratingTokens ? 'Generating QR Tokens...' : 'Generate Missing QR Tokens'}
+              </button>
+            )}
+          </div>
+        )}
       </CardSurface>
 
       {/* Print Preview Container */}
@@ -585,38 +639,56 @@ export const PrintExportView: React.FC<PrintExportViewProps> = ({
                         ['--print-sheet-width' as string]: `${physicalSheetWidthMm.toFixed(2)}mm`,
                       }}
                     >
-                      {pageStudents.map((student) => (
-                        <div
-                          key={`back_${student.id}`}
-                          className={`relative ${
-                            showCropMarks
-                              ? 'p-[1.5px] print:p-[0.4mm] border border-dashed border-[#E3E7EB]'
-                              : ''
-                          }`}
-                        >
-                          <CR80Card
-                            student={student}
-                            schoolSettings={schoolSettings}
-                            customization={
-                              activeCustomTemplate
-                                ? {
-                                    ...activeCustomTemplate.customization,
-                                    templateId: getPairedTemplateId(
-                                      activeCustomTemplate.baseTemplateId ||
-                                        activeCustomTemplate.customization.templateId,
-                                      presetConfig.orientation
-                                    ),
-                                    orientation: presetConfig.orientation,
-                                    side: 'back',
-                                  }
-                                : {
-                                    orientation: presetConfig.orientation,
-                                    side: 'back',
-                                  }
-                            }
-                          />
-                        </div>
-                      ))}
+                      {(() => {
+                        const backSlots: (Student | null)[] = [...pageStudents];
+                        if (printSide === 'both' && mirrorDuplexBack && gridColumns > 1) {
+                          const mirrored: (Student | null)[] = [];
+                          for (let r = 0; r < backSlots.length; r += gridColumns) {
+                            const row: (Student | null)[] = backSlots.slice(r, r + gridColumns);
+                            while (row.length < gridColumns) row.push(null);
+                            row.reverse();
+                            mirrored.push(...row);
+                          }
+                          return mirrored;
+                        }
+                        return backSlots;
+                      })().map((student, slotIdx) => {
+                        if (!student) {
+                          return <div key={`back_spacer_${pageIdx}_${slotIdx}`} aria-hidden="true" />;
+                        }
+                        return (
+                          <div
+                            key={`back_${student.id}`}
+                            className={`relative ${
+                              showCropMarks
+                                ? 'p-[1.5px] print:p-[0.4mm] border border-dashed border-[#E3E7EB]'
+                                : ''
+                            }`}
+                          >
+                            <CR80Card
+                              student={student}
+                              schoolSettings={schoolSettings}
+                              customization={
+                                activeCustomTemplate
+                                  ? {
+                                      ...activeCustomTemplate.customization,
+                                      templateId: getPairedTemplateId(
+                                        activeCustomTemplate.baseTemplateId ||
+                                          activeCustomTemplate.customization.templateId,
+                                        presetConfig.orientation
+                                      ),
+                                      orientation: presetConfig.orientation,
+                                      side: 'back',
+                                    }
+                                  : {
+                                      orientation: presetConfig.orientation,
+                                      side: 'back',
+                                    }
+                              }
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

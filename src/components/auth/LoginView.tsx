@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -13,6 +13,7 @@ import { AuthenticatedUser, SchoolSettings } from '../../types';
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   Building2,
   CheckCircle2,
   Cloud,
@@ -20,6 +21,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  Hash,
   Loader2,
   Lock,
   LogOut,
@@ -28,14 +30,28 @@ import {
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
+import type {
+  LoginIntent,
+  PendingAdminSignupDraft,
+  PendingTeacherSignupDraft,
+} from '../../types/saas';
+import { normalizeSchoolCode } from '../../utils/saasCore';
+
+export type { LoginIntent };
 
 interface LoginViewProps {
   schoolSettings: SchoolSettings;
   pendingVerificationUser?: AuthenticatedUser | null;
   onCheckVerification?: () => Promise<boolean>;
+  loginIntent?: LoginIntent;
+  onSelectLoginIntent?: (intent: LoginIntent) => void;
+  hasInviteCode?: boolean;
+  onSaveAdminSignupDraft?: (draft: PendingAdminSignupDraft) => void;
+  onSaveTeacherSignupDraft?: (draft: PendingTeacherSignupDraft) => void;
 }
 
 type AuthMode = 'signin' | 'signup';
+const RESEND_COOLDOWN_SECONDS = 60;
 
 function mapFirebaseAuthError(err: any): string {
   const code = err?.code || '';
@@ -73,15 +89,32 @@ export const LoginView: React.FC<LoginViewProps> = ({
   schoolSettings,
   pendingVerificationUser,
   onCheckVerification,
+  loginIntent: controlledIntent,
+  onSelectLoginIntent,
+  hasInviteCode = false,
+  onSaveAdminSignupDraft,
+  onSaveTeacherSignupDraft,
 }) => {
+  const [localIntent, setLocalIntent] = useState<LoginIntent>(
+    hasInviteCode ? 'teacher' : 'admin'
+  );
+  const selectedIntent: LoginIntent = controlledIntent ?? localIntent;
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
 
-  // Form inputs
+  // Shared credentials
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  // School Admin signup fields
+  const [schoolName, setSchoolName] = useState('');
+  const [adminSchoolCode, setAdminSchoolCode] = useState('');
+
+  // Teacher signup fields
+  const [teacherSchoolCode, setTeacherSchoolCode] = useState('');
+  const [subject, setSubject] = useState('');
 
   // Status feedback
   const [errorMsg, setErrorMsg] = useState('');
@@ -90,6 +123,25 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [isEmailLoading, setIsEmailLoading] = useState(false);
   const [isResetLoading, setIsResetLoading] = useState(false);
   const [isVerifyActionLoading, setIsVerifyActionLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  const normalizedAdminCode = normalizeSchoolCode(adminSchoolCode);
+  const normalizedTeacherCode = normalizeSchoolCode(teacherSchoolCode);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  const selectIntent = (intent: LoginIntent) => {
+    setLocalIntent(intent);
+    onSelectLoginIntent?.(intent);
+    setErrorMsg('');
+    setInfoMsg('');
+  };
 
   const switchMode = (nextMode: AuthMode) => {
     setAuthMode(nextMode);
@@ -102,6 +154,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
     setInfoMsg('');
+    onSelectLoginIntent?.(selectedIntent);
     setIsGoogleLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
@@ -124,9 +177,32 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
 
     if (authMode === 'signup') {
-      if (!fullName.trim()) {
-        setErrorMsg('Please enter your name or school administrator name.');
-        return;
+      if (selectedIntent === 'admin') {
+        if (schoolName.trim().length < 2) {
+          setErrorMsg('Please enter your official school name.');
+          return;
+        }
+        if (normalizedAdminCode.length < 3 || normalizedAdminCode.length > 40) {
+          setErrorMsg('Unique school code must be 3 to 40 letters, numbers, or hyphens.');
+          return;
+        }
+        if (fullName.trim().length < 2) {
+          setErrorMsg('Please enter the school administrator name.');
+          return;
+        }
+      } else {
+        if (normalizedTeacherCode.length < 3 || normalizedTeacherCode.length > 40) {
+          setErrorMsg('Please enter a valid school code (3 to 40 letters, numbers, or hyphens).');
+          return;
+        }
+        if (fullName.trim().length < 2) {
+          setErrorMsg('Please enter your full name.');
+          return;
+        }
+        if (subject.trim().length < 2) {
+          setErrorMsg('Please enter the subject you teach.');
+          return;
+        }
       }
       if (password.length < 6) {
         setErrorMsg('Password must be at least 6 characters long.');
@@ -138,23 +214,43 @@ export const LoginView: React.FC<LoginViewProps> = ({
       }
     }
 
+    onSelectLoginIntent?.(selectedIntent);
     setIsEmailLoading(true);
     try {
       if (authMode === 'signin') {
         const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
         if (!cred.user.emailVerified) {
           setInfoMsg(
-            `Please verify ${cred.user.email} before accessing your cloud workspace.`
+            `Please verify ${cred.user.email} before opening any workspace or data.`
           );
         }
       } else {
+        if (selectedIntent === 'admin') {
+          onSaveAdminSignupDraft?.({
+            schoolName: schoolName.trim(),
+            schoolCode: normalizedAdminCode.toUpperCase(),
+            fullName: fullName.trim(),
+            email: trimmedEmail.toLowerCase(),
+          });
+        } else {
+          onSaveTeacherSignupDraft?.({
+            schoolCode: normalizedTeacherCode.toUpperCase(),
+            fullName: fullName.trim(),
+            subject: subject.trim(),
+            email: trimmedEmail.toLowerCase(),
+          });
+        }
+
         const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
         if (fullName.trim()) {
           await updateProfile(cred.user, { displayName: fullName.trim() });
         }
         await sendEmailVerification(cred.user);
+        setResendCooldown(RESEND_COOLDOWN_SECONDS);
         setInfoMsg(
-          `Account created! A verification link has been sent to ${trimmedEmail}.`
+          selectedIntent === 'teacher'
+            ? `Account created! Verify ${trimmedEmail}, then submit your join request for ${normalizedTeacherCode.toUpperCase()} for admin approval.`
+            : `Account created! Verify ${trimmedEmail} to complete registration for ${schoolName.trim()} (${normalizedAdminCode.toUpperCase()}).`
         );
       }
     } catch (err: any) {
@@ -188,11 +284,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const handleResendVerification = async () => {
     setErrorMsg('');
     setInfoMsg('');
-    if (!auth.currentUser) return;
+    if (!auth.currentUser || resendCooldown > 0) return;
     setIsVerifyActionLoading(true);
     try {
       await sendEmailVerification(auth.currentUser);
-      setInfoMsg(`Verification email re-sent to ${auth.currentUser.email}. Please check inbox or spam.`);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      setInfoMsg(
+        `Verification email re-sent to ${auth.currentUser.email}. Please check your inbox or spam folder.`
+      );
     } catch (err: any) {
       setErrorMsg(mapFirebaseAuthError(err));
     } finally {
@@ -208,7 +307,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
     try {
       const verified = await onCheckVerification();
       if (!verified) {
-        setErrorMsg('Your email is still not marked as verified. Click the link in your inbox first, then try again.');
+        setErrorMsg(
+          'Your email is not verified yet. Open the verification link in your inbox first, then click Refresh Status.'
+        );
       }
     } catch (err: any) {
       setErrorMsg(mapFirebaseAuthError(err));
@@ -220,17 +321,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const handleSignOutPending = async () => {
     setErrorMsg('');
     setInfoMsg('');
+    setResendCooldown(0);
     await signOut(auth);
   };
 
   const anyBusy = isGoogleLoading || isEmailLoading || isResetLoading || isVerifyActionLoading;
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] flex flex-col justify-center items-center px-4 py-10">
+    <div className="min-h-screen bg-[#F5F6F7] flex flex-col justify-center items-center px-4 py-8 sm:py-10">
       <div className="w-full max-w-[440px]">
         {/* Brand Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-[10px] bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="w-10 h-10 rounded-lg bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
             {schoolSettings.logoUrl ? (
               <img
                 src={schoolSettings.logoUrl}
@@ -239,28 +341,31 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <CreditCard className="w-5 h-5 text-[#A77C50]" />
+              <CreditCard className="w-4 h-4 text-[#A77C50]" />
             )}
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg font-extrabold tracking-tight text-[#202B38]">
-              THE ID MAKER
+            <h1 className="text-[17px] font-extrabold tracking-tight text-[#202B38] leading-tight">
+              ScholarCard Pro
             </h1>
-            <p className="text-xs text-[#75808C] truncate">
-              School Identity Management &amp; ID Card Design Studio
+            <p className="text-[11px] text-[#75808C] truncate">
+              School Identity, ID Cards &amp; Attendance
             </p>
           </div>
         </div>
 
         {/* Pending Email Verification Gate */}
         {pendingVerificationUser ? (
-          <div className="bg-white rounded-[12px] border border-[#E3E7EB] shadow-sm overflow-hidden">
-            <div className="px-6 pt-6 pb-4 border-b border-[#E3E7EB]">
-              <h2 className="text-base font-bold text-[#202B38]">
+          <div className="bg-white rounded-[10px] border border-[#E3E7EB] overflow-hidden">
+            <div className="px-6 pt-5 pb-4 border-b border-[#E3E7EB]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50]">
+                Verification Pending
+              </p>
+              <h2 className="text-base font-bold text-[#202B38] mt-0.5">
                 Verify Your Email Address
               </h2>
               <p className="text-xs text-[#75808C] mt-1 leading-relaxed">
-                To protect your private school workspace, confirm your email address before syncing data.
+                No workspace or school data loads until your email is confirmed.
               </p>
             </div>
 
@@ -287,6 +392,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <p className="font-mono text-[#24364B] break-all">
                   {pendingVerificationUser.email}
                 </p>
+                {selectedIntent === 'teacher' && (
+                  <p className="text-[11px] text-[#536477] pt-1">
+                    After verifying, your join request stays pending until the school admin approves and assigns your class.
+                  </p>
+                )}
               </div>
 
               <button
@@ -300,17 +410,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 ) : (
                   <RefreshCw className="w-4 h-4" />
                 )}
-                <span>I&apos;ve Verified My Email — Continue</span>
+                <span>I&apos;ve Verified My Email — Refresh</span>
               </button>
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleResendVerification}
-                  disabled={isVerifyActionLoading}
-                  className="text-xs font-semibold text-[#24364B] hover:underline disabled:opacity-60 cursor-pointer"
+                  disabled={isVerifyActionLoading || resendCooldown > 0}
+                  className="text-xs font-semibold text-[#24364B] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
                 >
-                  Resend verification email
+                  {resendCooldown > 0
+                    ? `Resend email in ${resendCooldown}s`
+                    : 'Resend verification email'}
                 </button>
                 <button
                   type="button"
@@ -319,23 +431,58 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#C44949] hover:underline disabled:opacity-60 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Use another account</span>
+                  <span>Sign out</span>
                 </button>
               </div>
             </div>
           </div>
         ) : (
-          /* Sign In / Sign Up Card */
-          <div className="bg-white rounded-[12px] border border-[#E3E7EB] shadow-sm overflow-hidden">
-            {/* Mode Switcher Tabs */}
-            <div className="grid grid-cols-2 border-b border-[#E3E7EB] bg-[#F5F6F7]">
+          <div className="bg-white rounded-[10px] border border-[#E3E7EB] overflow-hidden">
+            {/* Compact Flat Segmented Selector: School Admin Login vs Teacher Login */}
+            <div className="px-5 pt-5">
+              <div
+                role="radiogroup"
+                aria-label="Account type"
+                className="grid grid-cols-2 p-1 rounded-lg bg-[#EEF0F2] border border-[#E3E7EB] gap-1"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedIntent === 'admin'}
+                  onClick={() => selectIntent('admin')}
+                  className={`h-9 px-3 text-xs rounded-md transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#24364B] ${
+                    selectedIntent === 'admin'
+                      ? 'bg-white text-[#202B38] border border-[#D8DEE4] font-semibold'
+                      : 'bg-transparent text-[#536477] border border-transparent font-medium hover:text-[#202B38]'
+                  }`}
+                >
+                  School Admin Login
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedIntent === 'teacher'}
+                  onClick={() => selectIntent('teacher')}
+                  className={`h-9 px-3 text-xs rounded-md transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#24364B] ${
+                    selectedIntent === 'teacher'
+                      ? 'bg-white text-[#202B38] border border-[#D8DEE4] font-semibold'
+                      : 'bg-transparent text-[#536477] border border-transparent font-medium hover:text-[#202B38]'
+                  }`}
+                >
+                  Teacher Login
+                </button>
+              </div>
+            </div>
+
+            {/* Sign In / Create Account Tabs */}
+            <div className="grid grid-cols-2 border-b border-[#E3E7EB] mt-4">
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className={`py-3 text-xs font-bold transition-colors cursor-pointer ${
+                className={`py-2.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 ${
                   authMode === 'signin'
-                    ? 'bg-white text-[#202B38] border-b-2 border-[#24364B]'
-                    : 'text-[#75808C] hover:text-[#202B38]'
+                    ? 'text-[#202B38] border-[#24364B]'
+                    : 'text-[#75808C] border-transparent hover:text-[#202B38]'
                 }`}
               >
                 Sign In
@@ -343,27 +490,35 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signup')}
-                className={`py-3 text-xs font-bold transition-colors cursor-pointer ${
+                className={`py-2.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 ${
                   authMode === 'signup'
-                    ? 'bg-white text-[#202B38] border-b-2 border-[#24364B]'
-                    : 'text-[#75808C] hover:text-[#202B38]'
+                    ? 'text-[#202B38] border-[#24364B]'
+                    : 'text-[#75808C] border-transparent hover:text-[#202B38]'
                 }`}
               >
                 Create Account
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-5 sm:p-6 space-y-4">
               <div>
-                <h2 className="text-base font-bold text-[#202B38]">
-                  {authMode === 'signin'
-                    ? 'Sign in to your workspace'
-                    : 'Create your school workspace'}
+                <h2 className="text-[15px] font-bold text-[#202B38]">
+                  {selectedIntent === 'teacher'
+                    ? authMode === 'signin'
+                      ? 'Teacher Sign In'
+                      : 'Join Your School as Teacher'
+                    : authMode === 'signin'
+                      ? 'School Admin Sign In'
+                      : 'Register Your School'}
                 </h2>
-                <p className="text-xs text-[#75808C] mt-1">
-                  {authMode === 'signin'
-                    ? 'Sync your student roster, templates, and print batches securely across devices.'
-                    : 'Register with email or continue with Google for an isolated cloud workspace.'}
+                <p className="text-[11px] text-[#75808C] mt-0.5 leading-relaxed">
+                  {selectedIntent === 'teacher'
+                    ? authMode === 'signin'
+                      ? 'Sign in with your verified school teacher account.'
+                      : 'Enter your school code, name, and subject. Access requires admin approval and class assignment.'
+                    : authMode === 'signin'
+                      ? 'Manage your school ID cards, attendance, and staff.'
+                      : 'Enter your school name and unique school code. New schools await approval before opening.'}
                 </p>
               </div>
 
@@ -384,15 +539,118 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </div>
               )}
 
-              {/* Email & Password Form */}
-              <form onSubmit={handleEmailAuthSubmit} className="space-y-3.5">
+              <form onSubmit={handleEmailAuthSubmit} className="space-y-3">
+                {/* School Admin Registration Required Fields */}
+                {authMode === 'signup' && selectedIntent === 'admin' && (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="auth-school-name"
+                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                      >
+                        School Name *
+                      </label>
+                      <div className="relative">
+                        <Building2 className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-school-name"
+                          type="text"
+                          required
+                          value={schoolName}
+                          onChange={(e) => setSchoolName(e.target.value)}
+                          placeholder="e.g., Sunrise Academy"
+                          className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="auth-admin-school-code"
+                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                      >
+                        Unique School Code *
+                      </label>
+                      <div className="relative">
+                        <Hash className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-admin-school-code"
+                          type="text"
+                          required
+                          value={adminSchoolCode}
+                          onChange={(e) => setAdminSchoolCode(e.target.value)}
+                          placeholder="e.g., SUNRISE-101"
+                          className="w-full h-9 text-sm font-mono uppercase pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        />
+                      </div>
+                      {normalizedAdminCode && (
+                        <p className="text-[11px] font-mono text-[#75808C] mt-1">
+                          Reserved code: {normalizedAdminCode}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {/* Teacher Registration Required Fields */}
+                {authMode === 'signup' && selectedIntent === 'teacher' && (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="auth-teacher-school-code"
+                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                      >
+                        School Code *
+                      </label>
+                      <div className="relative">
+                        <Hash className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-teacher-school-code"
+                          type="text"
+                          required
+                          value={teacherSchoolCode}
+                          onChange={(e) => setTeacherSchoolCode(e.target.value)}
+                          placeholder="e.g., SCHOOL-101"
+                          className="w-full h-9 text-sm font-mono uppercase pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        />
+                      </div>
+                      {normalizedTeacherCode && (
+                        <p className="text-[11px] font-mono text-[#75808C] mt-1">
+                          School code: {normalizedTeacherCode}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="auth-teacher-subject"
+                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                      >
+                        Subject *
+                      </label>
+                      <div className="relative">
+                        <BookOpen className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="auth-teacher-subject"
+                          type="text"
+                          required
+                          value={subject}
+                          onChange={(e) => setSubject(e.target.value)}
+                          placeholder="e.g., Mathematics"
+                          className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 {authMode === 'signup' && (
                   <div>
                     <label
                       htmlFor="auth-fullname"
-                      className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                      className="block text-xs font-semibold text-[#202B38] mb-1"
                     >
-                      Full Name / Administrator
+                      {selectedIntent === 'teacher' ? 'Full Name *' : 'Administrator Name *'}
                     </label>
                     <div className="relative">
                       <UserIcon className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -403,8 +661,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         autoComplete="name"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="e.g., Rajesh Sharma"
-                        className="w-full h-10 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        placeholder={
+                          selectedIntent === 'teacher'
+                            ? 'e.g., Priya Verma'
+                            : 'e.g., Rajesh Sharma'
+                        }
+                        className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                       />
                     </div>
                   </div>
@@ -413,9 +675,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <div>
                   <label
                     htmlFor="auth-email"
-                    className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                    className="block text-xs font-semibold text-[#202B38] mb-1"
                   >
-                    Email Address
+                    Email Address *
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -426,19 +688,21 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@school.edu"
-                      className="w-full h-10 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      placeholder={
+                        selectedIntent === 'teacher' ? 'teacher@school.edu' : 'admin@school.edu'
+                      }
+                      className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center justify-between mb-1">
                     <label
                       htmlFor="auth-password"
                       className="text-xs font-semibold text-[#202B38]"
                     >
-                      Password
+                      Password *
                     </label>
                     {authMode === 'signin' ? (
                       <button
@@ -465,7 +729,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       placeholder={
                         authMode === 'signin' ? 'Enter your password' : 'Create a strong password'
                       }
-                      className="w-full h-10 text-sm pl-9 pr-10 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full h-9 text-sm pl-9 pr-10 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                     <button
                       type="button"
@@ -482,9 +746,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <div>
                     <label
                       htmlFor="auth-confirm-password"
-                      className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                      className="block text-xs font-semibold text-[#202B38] mb-1"
                     >
-                      Confirm Password
+                      Confirm Password *
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -496,7 +760,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter password"
-                        className="w-full h-10 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                       />
                     </div>
                   </div>
@@ -505,7 +769,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   type="submit"
                   disabled={anyBusy}
-                  className="w-full h-10 bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                  className="w-full h-10 bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer mt-1"
                 >
                   {isEmailLoading ? (
                     <>
@@ -516,7 +780,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     </>
                   ) : (
                     <>
-                      <span>{authMode === 'signin' ? 'Sign In with Email' : 'Create Account'}</span>
+                      <span>
+                        {authMode === 'signin'
+                          ? selectedIntent === 'teacher'
+                            ? 'Sign In as Teacher'
+                            : 'Sign In as School Admin'
+                          : selectedIntent === 'teacher'
+                            ? 'Create Teacher Account'
+                            : 'Create School Admin Account'}
+                      </span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -524,25 +796,25 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </form>
 
               {/* Divider */}
-              <div className="relative flex items-center py-1">
+              <div className="relative flex items-center py-0.5">
                 <div className="flex-grow border-t border-[#E3E7EB]" />
-                <span className="shrink-0 mx-3 text-[11px] font-medium text-[#75808C] uppercase tracking-wider">
+                <span className="shrink-0 mx-3 text-[10px] font-medium text-[#75808C] uppercase tracking-wider">
                   Or continue with
                 </span>
                 <div className="flex-grow border-t border-[#E3E7EB]" />
               </div>
 
-              {/* Google Sign-In Button */}
+              {/* Google Sign-In */}
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={anyBusy}
-                className="w-full h-10 bg-white hover:bg-[#F5F6F7] text-[#202B38] border border-[#E3E7EB] text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
+                className="w-full h-9 bg-white hover:bg-[#F5F6F7] text-[#202B38] border border-[#E3E7EB] text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
               >
                 {isGoogleLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-[#24364B]" />
-                    <span>Connecting with Google...</span>
+                    <span>Connecting...</span>
                   </>
                 ) : (
                   <>
@@ -569,32 +841,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 )}
               </button>
 
-              <div className="pt-2 border-t border-[#E3E7EB] space-y-2 text-[11px] text-[#536477]">
+              <div className="pt-2 border-t border-[#E3E7EB] space-y-1.5 text-[11px] text-[#536477]">
                 <div className="flex items-start gap-2">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#25845A] shrink-0 mt-0.5" />
-                  <span>
-                    Each verified account has a strictly isolated workspace—no other user can view or sync your school data.
-                  </span>
+                  <span>Each school workspace is strictly isolated. Portal choice does not grant permissions.</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <Cloud className="w-3.5 h-3.5 text-[#24364B] shrink-0 mt-0.5" />
-                  <span>
-                    Sign in with the same account on any device to keep records synchronized automatically.
-                  </span>
+                  <span>Verified accounts sync safely across devices.</span>
                 </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Developer / Company Details */}
-        <div className="mt-4 bg-white rounded-[10px] border border-[#E3E7EB] px-4 py-3 text-[11px] text-[#536477]">
+        {/* Developer Footer */}
+        <div className="mt-4 bg-white rounded-[10px] border border-[#E3E7EB] px-4 py-2.5 text-[11px] text-[#536477]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-[#202B38]">
               <Building2 className="w-3.5 h-3.5 text-[#A77C50] shrink-0" />
               <span>Developed by Anivex Solution</span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 w-[161.156px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <a
                 href="https://anivexsolution.in"
                 target="_blank"

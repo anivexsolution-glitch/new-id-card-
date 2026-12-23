@@ -274,6 +274,22 @@
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "attendanceToken": {
+          "type": "string",
+          "description": "Immutable opaque CSPRNG Base64URL token encoded in the back-side attendance QR code.",
+          "minLength": 32,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_\\-]{32,64}$"
+        },
+        "attendanceTokenVersion": {
+          "type": "integer",
+          "description": "Attendance QR payload version (1)."
+        },
+        "attendanceTokenAssignedAt": {
+          "type": "string",
+          "description": "ISO-8601 timestamp when the attendance token was assigned.",
+          "maxLength": 64
+        },
         "clientCreatedAt": {
           "type": "string",
           "maxLength": 64
@@ -584,6 +600,494 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AttendanceTokenDoc": {
+      "title": "AttendanceTokenDoc",
+      "description": "Tenant-isolated, immutable opaque token lookup mapping for back-side attendance QR codes. No anonymous reads or cross-tenant access permitted.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_\\-]{32,64}$"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "payload": {
+          "type": "string",
+          "minLength": 52,
+          "maxLength": 84
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "maxLength": 16
+        },
+        "assignedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "token",
+        "version",
+        "payload",
+        "ownerId",
+        "studentId",
+        "status",
+        "assignedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceConfigDoc": {
+      "title": "AttendanceConfigDoc",
+      "description": "School-isolated attendance configuration (timezone, working days, holidays, entry/late cutoffs, notification preferences).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "workingDays": { "type": "array", "maxItems": 7 },
+        "holidays": { "type": "array", "maxItems": 120 },
+        "entryStartTime": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "lateCutoffTime": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "autoPresentEnabled": { "type": "boolean" },
+        "notificationPref": { "type": "string", "enum": ["off", "present", "absent", "both"] },
+        "guardianConsentRequired": { "type": "boolean" },
+        "defaultGuardianConsent": { "type": "boolean" },
+        "updatedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "timezone", "workingDays", "holidays",
+        "entryStartTime", "lateCutoffTime", "autoPresentEnabled",
+        "notificationPref", "guardianConsentRequired",
+        "defaultGuardianConsent", "updatedAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceSessionDoc": {
+      "title": "AttendanceSessionDoc",
+      "description": "School/date/class-scoped attendance session tracking open/finalized state and aggregate counts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "classKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "className": { "type": "string", "maxLength": 60 },
+        "section": { "type": "string", "maxLength": 40 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["open", "finalized"] },
+        "isHoliday": { "type": "boolean" },
+        "holidayReason": { "type": "string", "maxLength": 160 },
+        "entryStartTime": { "type": "string", "maxLength": 8 },
+        "lateCutoffTime": { "type": "string", "maxLength": 8 },
+        "finalizedAtIso": { "type": "string", "maxLength": 64 },
+        "finalizedByUid": { "type": "string", "maxLength": 128 },
+        "finalizedByEmail": { "type": "string", "maxLength": 254 },
+        "presentCount": { "type": "integer", "minimum": 0 },
+        "lateCount": { "type": "integer", "minimum": 0 },
+        "absentCount": { "type": "integer", "minimum": 0 },
+        "leaveCount": { "type": "integer", "minimum": 0 },
+        "totalStudents": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "dateKey", "classKey", "className", "section",
+        "timezone", "status", "isHoliday", "holidayReason",
+        "entryStartTime", "lateCutoffTime", "finalizedAtIso",
+        "finalizedByUid", "finalizedByEmail", "presentCount",
+        "lateCount", "absentCount", "leaveCount", "totalStudents",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceRecordDoc": {
+      "title": "AttendanceRecordDoc",
+      "description": "Idempotent per-student per-day attendance record with deterministic doc ID att_YYYYMMDD_studentId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "classKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "className": { "type": "string", "maxLength": 60 },
+        "section": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["present", "late", "absent", "leave"] },
+        "source": { "type": "string", "enum": ["qr_camera", "qr_usb", "qr_image", "qr_manual", "manual", "finalize", "correction"] },
+        "markedAtIso": { "type": "string", "maxLength": 64 },
+        "markedTimeLocal": { "type": "string", "maxLength": 16 },
+        "markedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "markedByEmail": { "type": "string", "maxLength": 254 },
+        "note": { "type": "string", "maxLength": 240 },
+        "isCorrected": { "type": "boolean" },
+        "correctionCount": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "studentId", "sessionId", "dateKey",
+        "classKey", "className", "section", "status", "source",
+        "markedAtIso", "markedTimeLocal", "markedByUid", "markedByEmail",
+        "note", "isCorrected", "correctionCount", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceAuditLogDoc": {
+      "title": "AttendanceAuditLogDoc",
+      "description": "Immutable append-only audit log for attendance marks, finalizations, corrections, and settings changes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "action": {
+          "type": "string",
+          "enum": ["mark_qr", "mark_manual", "finalize_session", "correction", "config_update", "holiday_update", "operator_update", "notification_simulated", "teacher_invited", "teacher_approved", "teacher_rejected", "teacher_assigned", "teacher_reassigned", "teacher_revoked", "projection_synced"]
+        },
+        "previousStatus": { "type": "string", "maxLength": 32 },
+        "newStatus": { "type": "string", "maxLength": 32 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "actorRole": { "type": "string", "enum": ["admin", "teacher", "operator"] },
+        "source": { "type": "string", "maxLength": 32 },
+        "occurredAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "dateKey", "studentId", "recordId", "sessionId",
+        "action", "previousStatus", "newStatus", "reason",
+        "actorUid", "actorEmail", "actorRole", "source", "occurredAtIso",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceNotificationDoc": {
+      "title": "AttendanceNotificationDoc",
+      "description": "Simulated local outbox record only (NOT CONNECTED). Never stores raw guardian phone numbers or calls external providers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "eventType": { "type": "string", "enum": ["present", "late", "absent"] },
+        "channel": { "type": "string", "enum": ["simulated_whatsapp"] },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["simulated_queued", "simulated_delivered", "skipped_no_consent", "skipped_pref_off", "skipped_no_contact"]
+        },
+        "maskedRecipient": { "type": "string", "maxLength": 32 },
+        "consentVerified": { "type": "boolean" },
+        "templateSummary": { "type": "string", "maxLength": 320 },
+        "providerStatus": { "type": "string", "enum": ["NOT_CONNECTED"] },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "dateKey", "studentId", "studentName",
+        "eventType", "channel", "deliveryStatus", "maskedRecipient",
+        "consentVerified", "templateSummary", "providerStatus",
+        "createdAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceOperatorDoc": {
+      "title": "AttendanceOperatorDoc",
+      "description": "Per-school authorized operator role registry for attendance actions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "operator"] },
+        "active": { "type": "boolean" },
+        "addedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "ownerId", "email", "displayName", "role", "active", "addedAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherInviteDoc": {
+      "title": "TeacherInviteDoc",
+      "description": "Single-use verified-email invitation for a teacher to bind their UID to a school workspace.",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string", "minLength": 32, "maxLength": 64, "pattern": "^[A-Za-z0-9_\\-]{32,64}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "emailLower": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["teacher"] },
+        "intendedClassSlugs": { "type": "array", "maxItems": 25 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "acceptedAtIso": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Authoritative Firestore Timestamp checked against request.time in security rules." },
+        "expiresAtIso": { "type": "string", "maxLength": 64 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "inviteCode", "ownerId", "schoolName", "emailLower", "displayName",
+        "role", "intendedClassSlugs", "status", "acceptedByUid",
+        "acceptedAtIso", "expiresAt", "expiresAtIso", "createdByUid", "createdAtIso",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherMembershipDoc": {
+      "title": "TeacherMembershipDoc",
+      "description": "Verified-email teacher UID membership bound atomically to a school owner via a single-use invite or active school code lookup.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteCode": { "type": "string", "maxLength": 64 },
+        "schoolCodeLower": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "joinMethod": { "type": "string", "enum": ["invite", "school_code"] },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "emailLower": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["teacher"] },
+        "status": { "type": "string", "enum": ["pending", "active", "rejected", "revoked"] },
+        "requestedClassSlugs": { "type": "array", "maxItems": 25 },
+        "joinedAtIso": { "type": "string", "maxLength": 64 },
+        "reviewedAtIso": { "type": "string", "maxLength": 64 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "ownerId", "inviteCode", "email", "emailLower",
+        "displayName", "role", "status", "joinedAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherDirectoryDoc": {
+      "title": "TeacherDirectoryDoc",
+      "description": "Non-listable self-lookup pointer mapping a teacher UID to their school ownerId.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolName": { "type": "string", "maxLength": 180 },
+        "inviteCode": { "type": "string", "maxLength": 64 },
+        "schoolCodeLower": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "joinMethod": { "type": "string", "enum": ["invite", "school_code"] },
+        "emailLower": { "type": "string", "maxLength": 254 },
+        "status": { "type": "string", "enum": ["pending", "active", "rejected", "revoked"] },
+        "joinedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "ownerId", "schoolName", "inviteCode", "emailLower", "status", "joinedAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "ClassTeacherAssignmentDoc": {
+      "title": "ClassTeacherAssignmentDoc",
+      "description": "Exclusive ONE class teacher assignment per class+section (deterministic classSlug doc ID).",
+      "type": "object",
+      "properties": {
+        "classSlug": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "classKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "className": { "type": "string", "maxLength": 60 },
+        "section": { "type": "string", "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "teacherEmailLower": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "inviteCode": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "pending", "revoked"] },
+        "assignedAtIso": { "type": "string", "maxLength": 64 },
+        "assignedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "classSlug", "classKey", "className", "section", "ownerId",
+        "teacherUid", "teacherEmailLower", "teacherName", "inviteCode",
+        "status", "assignedAtIso", "assignedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherRosterDoc": {
+      "title": "TeacherRosterDoc",
+      "description": "Minimal non-PII student roster projection strictly for assigned class teachers.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classSlug": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "classKey": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "className": { "type": "string", "maxLength": 60 },
+        "section": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "rollNo": { "type": "string", "maxLength": 40 },
+        "idCardNumber": { "type": "string", "maxLength": 64 },
+        "cardStatus": { "type": "string", "enum": ["active", "lost", "expired", "suspended"] },
+        "photoUrl": { "type": "string", "maxLength": 260000 },
+        "tokenStatus": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "ownerId", "classSlug", "classKey", "className", "section",
+        "name", "rollNo", "idCardNumber", "cardStatus", "photoUrl", "tokenStatus",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherScheduleDoc": {
+      "title": "TeacherScheduleDoc",
+      "description": "Minimal read-only schedule/holiday projection for active teachers without notification prefs or logs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "workingDays": { "type": "array", "maxItems": 7 },
+        "holidays": { "type": "array", "maxItems": 120 },
+        "entryStartTime": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "lateCutoffTime": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "updatedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "schoolName", "timezone", "workingDays", "holidays",
+        "entryStartTime", "lateCutoffTime", "updatedAtIso", "createdAt", "updatedAt"
+      ]
+    },
+    "TeacherQrTokenDoc": {
+      "title": "TeacherQrTokenDoc",
+      "description": "Minimal non-PII opaque token to classSlug/studentId lookup scoped strictly to school owner and assigned class teacher.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 32, "maxLength": 64, "pattern": "^[A-Za-z0-9_\\-]{32,64}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classSlug": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "ownerId", "studentId", "classSlug", "status", "createdAt", "updatedAt"]
+    },
+    "SchoolSummaryDoc": {
+      "title": "SchoolSummaryDoc",
+      "description": "Minimal non-PII platform summary record for multi-school onboarding and Super Admin status oversight. Strictly excludes student records, guardian contacts, QR tokens, and teacher private data.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolName": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "schoolCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "schoolCodeLower": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9\\-]+$" },
+        "logoUrl": { "type": "string", "maxLength": 260000 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "contactPhone": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending_approval", "active", "suspended"] },
+        "enabledModules": { "type": "object" },
+        "studentCount": { "type": "integer", "minimum": 0 },
+        "teacherCount": { "type": "integer", "minimum": 0 },
+        "pendingTeacherRequests": { "type": "integer", "minimum": 0 },
+        "lastActivityIso": { "type": "string", "maxLength": 64 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "reviewedAtIso": { "type": "string", "maxLength": 64 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolId", "ownerId", "schoolName", "schoolCode", "schoolCodeLower",
+        "logoUrl", "contactEmail", "contactPhone", "city", "status",
+        "enabledModules", "studentCount", "teacherCount", "pendingTeacherRequests",
+        "lastActivityIso", "createdAtIso", "reviewedAtIso", "reviewedByUid",
+        "reviewNote", "createdAt", "updatedAt"
+      ]
+    },
+    "SchoolCodeDoc": {
+      "title": "SchoolCodeDoc",
+      "description": "Non-listable uniqueness lock preventing duplicate school codes across tenants.",
+      "type": "object",
+      "properties": {
+        "schoolCodeLower": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-z0-9\\-]+$" },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolCodeLower", "schoolId", "ownerId", "createdAt"]
+    },
+    "PlatformAdminDoc": {
+      "title": "PlatformAdminDoc",
+      "description": "Server/console-managed immutable platform Super Admin role registry. All client writes are strictly denied.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["super_admin"] },
+        "active": { "type": "boolean" },
+        "grantedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "role", "active", "grantedAtIso"]
+    },
+    "PlatformAuditLogDoc": {
+      "title": "PlatformAuditLogDoc",
+      "description": "Immutable append-only platform audit trail for school approval, suspension, reactivation, and module updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schoolName": { "type": "string", "maxLength": 180 },
+        "action": { "type": "string", "enum": ["school_approved", "school_suspended", "school_reactivated", "school_modules_updated"] },
+        "previousStatus": { "type": "string", "maxLength": 32 },
+        "newStatus": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "occurredAtIso": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "schoolId", "schoolName", "action", "previousStatus",
+        "newStatus", "note", "actorUid", "occurredAtIso", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -617,11 +1121,119 @@
       },
       "description": "Private export history records owned by the user."
     },
+    "/users/{userId}/attendanceConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceConfigDoc"
+      },
+      "description": "School-isolated attendance timing, holidays, working days, and simulated notification preferences."
+    },
+    "/users/{userId}/attendanceSessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceSessionDoc"
+      },
+      "description": "Class/date attendance session tracking open/finalized state and counts."
+    },
+    "/users/{userId}/attendanceRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceRecordDoc"
+      },
+      "description": "Idempotent per-student per-day attendance entries with deterministic document IDs."
+    },
+    "/users/{userId}/attendanceAuditLogs/{auditId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceAuditLogDoc"
+      },
+      "description": "Immutable append-only audit trail for attendance marks, finalizations, corrections, and settings."
+    },
+    "/users/{userId}/attendanceNotifications/{notifId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceNotificationDoc"
+      },
+      "description": "Simulated local outbox records only (NOT CONNECTED); masked recipient only."
+    },
+    "/users/{userId}/attendanceOperators/{operatorUid}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceOperatorDoc"
+      },
+      "description": "Per-school authorized attendance operator role directory."
+    },
+    "/users/{userId}/teacherMemberships/{memberUid}": {
+      "schema": {
+        "$ref": "#/entities/TeacherMembershipDoc"
+      },
+      "description": "Verified-email teacher membership bindings strictly controlled by owner and single-use invite acceptance."
+    },
+    "/users/{userId}/classAssignments/{classSlug}": {
+      "schema": {
+        "$ref": "#/entities/ClassTeacherAssignmentDoc"
+      },
+      "description": "Exclusive ONE class teacher assignment per class+section."
+    },
+    "/users/{userId}/teacherRoster/{studentId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherRosterDoc"
+      },
+      "description": "Minimal non-PII student roster projection scoped to assigned class teachers."
+    },
+    "/users/{userId}/teacherSchedule/{scheduleId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherScheduleDoc"
+      },
+      "description": "Minimal read-only schedule projection for active teachers."
+    },
+    "/teacherInvites/{inviteCode}": {
+      "schema": {
+        "$ref": "#/entities/TeacherInviteDoc"
+      },
+      "description": "Non-listable single-use verified-email teacher invitations."
+    },
+    "/teacherDirectory/{teacherUid}": {
+      "schema": {
+        "$ref": "#/entities/TeacherDirectoryDoc"
+      },
+      "description": "Non-listable self-directory mapping a teacher UID to their school ownerId."
+    },
+    "/teacherQrTokens/{token}": {
+      "schema": {
+        "$ref": "#/entities/TeacherQrTokenDoc"
+      },
+      "description": "Non-listable minimal non-PII QR token lookup scoped to owner and assigned class teacher."
+    },
     "/publicVerifications/{verifyId}": {
       "schema": {
         "$ref": "#/entities/PublicVerificationDoc"
       },
       "description": "Publicly gettable (non-listable) live card verification record used by QR code scans."
+    },
+    "/attendanceTokens/{token}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceTokenDoc"
+      },
+      "description": "Private, immutable, tenant-isolated opaque token to studentId/ownerId lookup index for back-side attendance QR codes."
+    },
+    "/schoolSummaries/{schoolId}": {
+      "schema": {
+        "$ref": "#/entities/SchoolSummaryDoc"
+      },
+      "description": "Minimal non-PII school directory/status summary readable by owning admin (get only) and verified platform Super Admin (get/list)."
+    },
+    "/schoolCodes/{codeLower}": {
+      "schema": {
+        "$ref": "#/entities/SchoolCodeDoc"
+      },
+      "description": "Non-listable school code uniqueness lock."
+    },
+    "/platformAdmins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/PlatformAdminDoc"
+      },
+      "description": "Immutable server/console-managed Super Admin registry (client writes strictly denied)."
+    },
+    "/platformAuditLogs/{auditId}": {
+      "schema": {
+        "$ref": "#/entities/PlatformAuditLogDoc"
+      },
+      "description": "Immutable append-only platform audit trail readable and creatable strictly by verified platform Super Admin."
     }
   }
 }

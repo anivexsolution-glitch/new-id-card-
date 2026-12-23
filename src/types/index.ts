@@ -28,6 +28,9 @@ export interface Student {
   statusReason?: string;
   statusUpdatedAt?: string;
   verificationId?: string;
+  attendanceToken?: string;
+  attendanceTokenVersion?: 1;
+  attendanceTokenAssignedAt?: string;
   createdAt: string;
 }
 
@@ -236,6 +239,8 @@ export interface SavedCustomTemplate {
 }
 
 export type ActiveNavTab =
+  | 'hub'
+  | 'attendance'
   | 'dashboard'
   | 'students'
   | 'import'

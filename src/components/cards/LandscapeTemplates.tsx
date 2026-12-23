@@ -11,7 +11,7 @@ interface LandscapeTemplateProps extends CardRenderProps {
 
 export const RenderLandscapeTemplate: React.FC<LandscapeTemplateProps> = ({
   student, schoolSettings, templateId, visibleFields,
-  showLogo = true, showSignature = true, showBarcode = true,
+  showLogo = true, showSignature = true,
   primaryColorOverride, accentColorOverride, customization, id, className = '',
 }) => {
   const cust = customization;
@@ -65,7 +65,6 @@ export const RenderLandscapeTemplate: React.FC<LandscapeTemplateProps> = ({
         y={y}
         width={310}
         height={62}
-        enabled={showBarcode}
       />
       {signatureVisible && (
         <Signature

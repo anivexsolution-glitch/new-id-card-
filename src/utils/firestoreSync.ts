@@ -24,6 +24,15 @@ import {
 } from '../types';
 import { DEFAULT_SCHOOL_SETTINGS, DEMO_STUDENTS } from '../constants/initialData';
 import { sanitizeStudentPhotoUrl } from './photoUtils';
+import {
+  ATTENDANCE_QR_VERSION,
+  AttendanceResolveResult,
+  AttendanceTokenRecord,
+  encodeAttendanceQrPayload,
+  generateOpaqueAttendanceToken,
+  isValidAttendanceToken,
+  resolveAttendanceQrWithAdapter,
+} from './attendanceQr';
 
 const MAX_DATA_URL_CHARS = 240000;
 
@@ -215,8 +224,38 @@ function buildSanitizedStudentFields(uid: string, student: Student) {
   if (student.emergencyContact !== undefined) payload.emergencyContact = clampStr(student.emergencyContact, 40);
   if (student.isCardGenerated !== undefined) payload.isCardGenerated = Boolean(student.isCardGenerated);
   if (student.generatedDate !== undefined) payload.generatedDate = clampStr(student.generatedDate, 32);
+  if (isValidAttendanceToken(student.attendanceToken)) {
+    payload.attendanceToken = student.attendanceToken;
+    payload.attendanceTokenVersion = ATTENDANCE_QR_VERSION;
+    payload.attendanceTokenAssignedAt = clampStr(
+      student.attendanceTokenAssignedAt || new Date().toISOString(),
+      64
+    );
+  }
 
   return { safeId, payload };
+}
+
+function buildAttendanceTokenDocPayload(
+  uid: string,
+  studentId: string,
+  token: string,
+  assignedAt: string
+) {
+  return {
+    token,
+    version: ATTENDANCE_QR_VERSION,
+    payload: encodeAttendanceQrPayload(token),
+    ownerId: uid,
+    studentId,
+    status: 'active' as const,
+    assignedAt: clampStr(assignedAt, 64),
+  };
+}
+
+function isTokenCollisionError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return msg.includes('already-exists') || msg.includes('already exists') || msg.includes('permission-denied') || msg.includes('permission denied');
 }
 
 function hydrateSettingsFromDoc(data: Record<string, unknown>): {
@@ -281,6 +320,17 @@ function hydrateStudentFromDoc(data: Record<string, unknown>): Student {
     generatedDate:
       data.generatedDate && String(data.generatedDate).trim() !== ''
         ? String(data.generatedDate)
+        : undefined,
+    attendanceToken: isValidAttendanceToken(data.attendanceToken)
+      ? data.attendanceToken
+      : undefined,
+    attendanceTokenVersion:
+      data.attendanceTokenVersion === ATTENDANCE_QR_VERSION
+        ? ATTENDANCE_QR_VERSION
+        : undefined,
+    attendanceTokenAssignedAt:
+      data.attendanceTokenAssignedAt && String(data.attendanceTokenAssignedAt).trim() !== ''
+        ? String(data.attendanceTokenAssignedAt)
         : undefined,
     createdAt: String(data.clientCreatedAt || new Date().toISOString()),
   };
@@ -368,13 +418,26 @@ export async function ensureUserWorkspace(user: User): Promise<void> {
           const cleanPhoto = demo.photoUrl
             ? await compressImageForFirestore(demo.photoUrl, { maxDim: 380, preserveAlpha: false })
             : undefined;
+          const token = isValidAttendanceToken(demo.attendanceToken)
+            ? demo.attendanceToken
+            : generateOpaqueAttendanceToken();
+          const assignedAt = demo.attendanceTokenAssignedAt || new Date().toISOString();
           const { safeId, payload } = buildSanitizedStudentFields(uid, {
             ...demo,
             photoUrl: cleanPhoto,
+            attendanceToken: token,
+            attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+            attendanceTokenAssignedAt: assignedAt,
           });
           const studentRef = doc(db, 'users', uid, 'students', safeId);
           batch.set(studentRef, {
             ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          const tokenRef = doc(db, 'attendanceTokens', token);
+          batch.set(tokenRef, {
+            ...buildAttendanceTokenDocPayload(uid, safeId, token, assignedAt),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -496,6 +559,46 @@ export function subscribeUserWorkspace(uid: string, callbacks: WorkspaceCallback
   };
 }
 
+/**
+ * One-shot fetch of school branding settings for the Module Selector shell
+ * without mounting real-time listeners for ID Maker or Attendance modules.
+ */
+export async function fetchSchoolSettingsOnce(
+  uid: string
+): Promise<{ settings: SchoolSettings; isDemoMode: boolean } | null> {
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'settings', 'school'));
+    if (!snap.exists()) return null;
+    return hydrateSettingsFromDoc(snap.data());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lightweight student-list listener mounted ONLY while the Student Attendance module
+ * is active, avoiding unnecessary ID Maker template or export-history listeners.
+ */
+export function subscribeSchoolStudentsOnly(
+  uid: string,
+  onStudents: (students: Student[]) => void
+): () => void {
+  const studentsQ = query(
+    collection(db, 'users', uid, 'students'),
+    where('ownerId', '==', uid)
+  );
+  return onSnapshot(
+    studentsQ,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => hydrateStudentFromDoc(d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onStudents(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/students`)
+  );
+}
+
 export async function saveUserSettingsCloud(
   uid: string,
   settings: SchoolSettings,
@@ -562,27 +665,91 @@ export async function upsertStudentCloud(uid: string, student: Student): Promise
   const cleanPhoto = validPhoto
     ? await compressImageForFirestore(validPhoto, { maxDim: 420, preserveAlpha: false })
     : undefined;
-  const { safeId, payload } = buildSanitizedStudentFields(uid, {
-    ...student,
-    photoUrl: cleanPhoto,
-  });
+  const safeId = sanitizeDocId(student.id, 'std');
   const path = `users/${uid}/students/${safeId}`;
   try {
     const ref = doc(db, 'users', uid, 'students', safeId);
-    const existing = await getDoc(ref);
-    if (existing.exists()) {
+    const existingSnap = await getDoc(ref);
+    const existingData = existingSnap.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
+    const existingToken =
+      existingData && isValidAttendanceToken(existingData.attendanceToken)
+        ? existingData.attendanceToken
+        : undefined;
+    const existingAssignedAt =
+      existingData && typeof existingData.attendanceTokenAssignedAt === 'string' && existingData.attendanceTokenAssignedAt.trim()
+        ? existingData.attendanceTokenAssignedAt
+        : undefined;
+
+    if (existingSnap.exists() && existingToken) {
+      // Strictly reuse existing persisted token on edits / reprints — never rotate or overwrite
+      const { payload } = buildSanitizedStudentFields(uid, {
+        ...student,
+        id: safeId,
+        photoUrl: cleanPhoto,
+        attendanceToken: existingToken,
+        attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+        attendanceTokenAssignedAt: existingAssignedAt || new Date().toISOString(),
+      });
       const { id: _i, ownerId: _o, clientCreatedAt: _c, ...updateFields } = payload;
       await updateDoc(ref, {
         ...updateFields,
         updatedAt: serverTimestamp(),
       });
-    } else {
-      await setDoc(ref, {
-        ...payload,
+      return;
+    }
+
+    // New student or legacy student without a token yet: assign collision-free token atomically
+    const preferredToken = isValidAttendanceToken(student.attendanceToken)
+      ? student.attendanceToken
+      : undefined;
+    const assignedAt = student.attendanceTokenAssignedAt || new Date().toISOString();
+    const maxAttempts = 6;
+    let lastError: unknown = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const candidateToken =
+        attempt === 1 && preferredToken ? preferredToken : generateOpaqueAttendanceToken();
+      const { payload } = buildSanitizedStudentFields(uid, {
+        ...student,
+        id: safeId,
+        photoUrl: cleanPhoto,
+        attendanceToken: candidateToken,
+        attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+        attendanceTokenAssignedAt: assignedAt,
+      });
+
+      const batch = writeBatch(db);
+      if (existingSnap.exists()) {
+        const { id: _i, ownerId: _o, clientCreatedAt: _c, ...updateFields } = payload;
+        batch.update(ref, {
+          ...updateFields,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(doc(db, 'attendanceTokens', candidateToken), {
+        ...buildAttendanceTokenDocPayload(uid, safeId, candidateToken, assignedAt),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+
+      try {
+        await batch.commit();
+        return;
+      } catch (err) {
+        lastError = err;
+        if (!isTokenCollisionError(err) || attempt === maxAttempts) {
+          throw err;
+        }
+      }
     }
+
+    throw lastError || new Error('Failed to persist student with unique attendance token.');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -592,7 +759,17 @@ export async function deleteStudentCloud(uid: string, studentId: string): Promis
   const safeId = sanitizeDocId(studentId, 'std');
   const path = `users/${uid}/students/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'students', safeId));
+    const studentRef = doc(db, 'users', uid, 'students', safeId);
+    const snap = await getDoc(studentRef);
+    const batch = writeBatch(db);
+    if (snap.exists()) {
+      const data = snap.data() as Record<string, unknown>;
+      if (isValidAttendanceToken(data.attendanceToken)) {
+        batch.delete(doc(db, 'attendanceTokens', data.attendanceToken));
+      }
+    }
+    batch.delete(studentRef);
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -601,11 +778,22 @@ export async function deleteStudentCloud(uid: string, studentId: string): Promis
 export async function deleteStudentsBatchCloud(uid: string, studentIds: string[]): Promise<void> {
   const path = `users/${uid}/students`;
   try {
-    const chunkSize = 400;
+    const chunkSize = 180;
     for (let i = 0; i < studentIds.length; i += chunkSize) {
+      const slice = studentIds.slice(i, i + chunkSize);
+      const snaps = await Promise.all(
+        slice.map((rawId) => getDoc(doc(db, 'users', uid, 'students', sanitizeDocId(rawId, 'std'))))
+      );
       const batch = writeBatch(db);
-      for (const rawId of studentIds.slice(i, i + chunkSize)) {
-        const safeId = sanitizeDocId(rawId, 'std');
+      for (let j = 0; j < slice.length; j++) {
+        const safeId = sanitizeDocId(slice[j], 'std');
+        const snap = snaps[j];
+        if (snap.exists()) {
+          const data = snap.data() as Record<string, unknown>;
+          if (isValidAttendanceToken(data.attendanceToken)) {
+            batch.delete(doc(db, 'attendanceTokens', data.attendanceToken));
+          }
+        }
         batch.delete(doc(db, 'users', uid, 'students', safeId));
       }
       await batch.commit();
@@ -737,24 +925,39 @@ export async function syncStudentsBulkCloud(
       await deleteStudentsBatchCloud(uid, existingIdsToDelete);
     }
 
+    const seenBatchTokens = new Set<string>();
     const prepared = await Promise.all(
       nextStudents.map(async (student) => {
         const validPhoto = sanitizeStudentPhotoUrl(student.photoUrl);
         const cleanPhoto = validPhoto
           ? await compressImageForFirestore(validPhoto, { maxDim: 420, preserveAlpha: false })
           : undefined;
-        return buildSanitizedStudentFields(uid, {
+        let token = isValidAttendanceToken(student.attendanceToken)
+          ? student.attendanceToken
+          : undefined;
+        if (!token || seenBatchTokens.has(token)) {
+          do {
+            token = generateOpaqueAttendanceToken();
+          } while (seenBatchTokens.has(token));
+        }
+        seenBatchTokens.add(token);
+        const assignedAt = student.attendanceTokenAssignedAt || new Date().toISOString();
+        const built = buildSanitizedStudentFields(uid, {
           ...student,
           photoUrl: cleanPhoto,
+          attendanceToken: token,
+          attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+          attendanceTokenAssignedAt: assignedAt,
         });
+        return { ...built, token, assignedAt };
       })
     );
 
-    const chunkSize = 350;
+    const chunkSize = 180; // 2 writes per new student (student + token mapping) stays well under 500 ops
     for (let i = 0; i < prepared.length; i += chunkSize) {
       const batch = writeBatch(db);
       const slice = prepared.slice(i, i + chunkSize);
-      for (const { safeId, payload } of slice) {
+      for (const { safeId, payload, token, assignedAt } of slice) {
         const ref = doc(db, 'users', uid, 'students', safeId);
         if (mode === 'replace') {
           batch.set(ref, {
@@ -762,11 +965,35 @@ export async function syncStudentsBulkCloud(
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          batch.set(doc(db, 'attendanceTokens', token), {
+            ...buildAttendanceTokenDocPayload(uid, safeId, token, assignedAt),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
         } else {
-          // Check whether student doc exists so update vs create respects immutable createdAt
+          // Check whether student doc exists so update preserves immutable createdAt & attendanceToken
           const snap = await getDoc(ref);
           if (snap.exists()) {
+            const existingData = snap.data() as Record<string, unknown>;
+            const existingToken = isValidAttendanceToken(existingData.attendanceToken)
+              ? existingData.attendanceToken
+              : undefined;
             const { id: _i, ownerId: _o, clientCreatedAt: _c, ...updateFields } = payload;
+            if (existingToken) {
+              updateFields.attendanceToken = existingToken;
+              updateFields.attendanceTokenVersion = ATTENDANCE_QR_VERSION;
+              updateFields.attendanceTokenAssignedAt =
+                typeof existingData.attendanceTokenAssignedAt === 'string' &&
+                existingData.attendanceTokenAssignedAt.trim()
+                  ? existingData.attendanceTokenAssignedAt
+                  : assignedAt;
+            } else {
+              batch.set(doc(db, 'attendanceTokens', token), {
+                ...buildAttendanceTokenDocPayload(uid, safeId, token, assignedAt),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
             batch.update(ref, {
               ...updateFields,
               updatedAt: serverTimestamp(),
@@ -774,6 +1001,11 @@ export async function syncStudentsBulkCloud(
           } else {
             batch.set(ref, {
               ...payload,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            batch.set(doc(db, 'attendanceTokens', token), {
+              ...buildAttendanceTokenDocPayload(uid, safeId, token, assignedAt),
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
@@ -873,3 +1105,165 @@ export async function clearExportHistoryCloud(uid: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+/**
+ * Authorized resolver contract backed by Firestore /attendanceTokens/{token}.
+ * Strictly requires an authenticated verified caller whose UID matches ownerId.
+ * Returns only opaque routing metadata ({ studentId, ownerId }) — no attendance logging.
+ */
+export async function resolveAttendanceTokenAuthorized(
+  rawPayload: string,
+  callerUid: string | null | undefined
+): Promise<AttendanceResolveResult> {
+  return resolveAttendanceQrWithAdapter(
+    { rawPayload, callerUid },
+    {
+      async getTokenRecord(token: string): Promise<AttendanceTokenRecord | null> {
+        const snap = await getDoc(doc(db, 'attendanceTokens', token));
+        if (!snap.exists()) return null;
+        const data = snap.data() as Record<string, unknown>;
+        return {
+          token: String(data.token || ''),
+          version: ATTENDANCE_QR_VERSION,
+          payload: String(data.payload || ''),
+          ownerId: String(data.ownerId || ''),
+          studentId: String(data.studentId || ''),
+          status: data.status === 'revoked' ? 'revoked' : 'active',
+          assignedAt: String(data.assignedAt || ''),
+        };
+      },
+    }
+  );
+}
+
+/**
+ * Safely and idempotently assigns unique CSPRNG attendance QR tokens ONLY to existing
+ * student records owned by `uid` that do not already have a valid persisted token.
+ * Never rotates, overwrites, or alters any existing token or student profile field.
+ */
+export async function assignMissingAttendanceTokensCloud(
+  uid: string,
+  students: ReadonlyArray<Student>
+): Promise<{ assignedCount: number; updatedStudents: Student[] }> {
+  const path = `users/${uid}/students`;
+  const missing = students.filter((s) => !isValidAttendanceToken(s.attendanceToken));
+  if (missing.length === 0) {
+    return { assignedCount: 0, updatedStudents: [...students] };
+  }
+
+  const usedTokens = new Set<string>(
+    students
+      .map((s) => s.attendanceToken)
+      .filter((t): t is string => isValidAttendanceToken(t))
+  );
+
+  const resolvedMap = new Map<string, { token: string; assignedAt: string }>();
+  let assignedCount = 0;
+
+  try {
+    const chunkSize = 150; // 2 writes per student stays well under Firestore 500-op batch limit
+    for (let i = 0; i < missing.length; i += chunkSize) {
+      const slice = missing.slice(i, i + chunkSize);
+      const pendingItems: Array<{ safeId: string; studentId: string; assignedAt: string }> = [];
+
+      // Re-read each candidate once to avoid overwriting a token set concurrently on another tab/device
+      const snaps = await Promise.all(
+        slice.map((s) => getDoc(doc(db, 'users', uid, 'students', sanitizeDocId(s.id, 'std'))))
+      );
+
+      for (let j = 0; j < slice.length; j++) {
+        const student = slice[j];
+        const snap = snaps[j];
+        if (!snap.exists()) continue;
+
+        const data = snap.data() as Record<string, unknown>;
+        if (isValidAttendanceToken(data.attendanceToken)) {
+          const existingToken = data.attendanceToken;
+          const existingAssignedAt =
+            typeof data.attendanceTokenAssignedAt === 'string' &&
+            data.attendanceTokenAssignedAt.trim()
+              ? data.attendanceTokenAssignedAt
+              : new Date().toISOString();
+          usedTokens.add(existingToken);
+          resolvedMap.set(student.id, {
+            token: existingToken,
+            assignedAt: existingAssignedAt,
+          });
+          continue;
+        }
+
+        pendingItems.push({
+          safeId: sanitizeDocId(student.id, 'std'),
+          studentId: student.id,
+          assignedAt: new Date().toISOString(),
+        });
+      }
+
+      if (pendingItems.length === 0) continue;
+
+      const maxAttempts = 5;
+      let committed = false;
+      let lastError: unknown = null;
+
+      for (let attempt = 1; attempt <= maxAttempts && !committed; attempt++) {
+        const batch = writeBatch(db);
+        const attemptTokens = new Map<string, { token: string; assignedAt: string }>();
+
+        for (const item of pendingItems) {
+          let token: string;
+          do {
+            token = generateOpaqueAttendanceToken();
+          } while (usedTokens.has(token));
+          usedTokens.add(token);
+          attemptTokens.set(item.studentId, { token, assignedAt: item.assignedAt });
+
+          batch.update(doc(db, 'users', uid, 'students', item.safeId), {
+            attendanceToken: token,
+            attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+            attendanceTokenAssignedAt: item.assignedAt,
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(doc(db, 'attendanceTokens', token), {
+            ...buildAttendanceTokenDocPayload(uid, item.safeId, token, item.assignedAt),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        try {
+          await batch.commit();
+          for (const [studentId, val] of attemptTokens.entries()) {
+            resolvedMap.set(studentId, val);
+          }
+          assignedCount += pendingItems.length;
+          committed = true;
+        } catch (err) {
+          lastError = err;
+          if (!isTokenCollisionError(err) || attempt === maxAttempts) {
+            throw err;
+          }
+        }
+      }
+
+      if (!committed && lastError) {
+        throw lastError;
+      }
+    }
+
+    const updatedStudents = students.map((s) => {
+      const assigned = resolvedMap.get(s.id);
+      if (!assigned) return s;
+      return {
+        ...s,
+        attendanceToken: assigned.token,
+        attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+        attendanceTokenAssignedAt: assigned.assignedAt,
+      };
+    });
+
+    return { assignedCount, updatedStudents };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

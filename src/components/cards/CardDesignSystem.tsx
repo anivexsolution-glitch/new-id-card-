@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useId, useMemo } from 'react';
-import QRCode from 'qrcode';
+import React, { createContext, useContext, useId } from 'react';
 import { SchoolSettings, Student, TemplateId } from '../../types';
 import { TEMPLATE_REGISTRY } from '../../constants/initialData';
 import { hasValidStudentPhoto } from '../../utils/photoUtils';
@@ -682,92 +681,29 @@ export function IdentityMeta({
   );
 }
 
-export function buildStudentQrPayload(student: Student, schoolSettings?: SchoolSettings): string {
-  const lines = [
-    `ID: ${student.idCardNumber || student.id}`,
-    `Name: ${student.name}`,
-    student.classGrade ? `Class: ${student.classGrade}` : '',
-    student.rollNo ? `Roll No: ${student.rollNo}` : '',
-    student.fatherName ? `Father: ${student.fatherName}` : '',
-    student.motherName ? `Mother: ${student.motherName}` : '',
-    student.dob ? `DOB: ${student.dob}` : '',
-    student.contactNumber ? `Phone: ${student.contactNumber}` : '',
-    `Conveyance: ${student.conveyance === 'Yes' ? 'Yes' : 'No'}`,
-    `Session: ${schoolSettings?.academicSession || student.session || ''}`,
-    student.address ? `Address: ${student.address}` : '',
-    schoolSettings?.schoolName ? `School: ${schoolSettings.schoolName}` : '',
-  ].filter(Boolean);
-  return lines.join('\n');
-}
-
 export function CardCode({
   student,
-  schoolSettings,
   x,
   y,
   width,
-  height,
-  enabled,
 }: {
   student: Student;
   schoolSettings?: SchoolSettings;
   x: number;
   y: number;
   width: number;
-  height: number;
+  height?: number;
   enabled?: boolean;
 }) {
   const cardNo = student.idCardNumber || student.id;
-  const qrPayload = useMemo(
-    () => buildStudentQrPayload(student, schoolSettings),
-    [student, schoolSettings]
-  );
 
-  // Use errorCorrectionLevel 'L' so full student dossier scans cleanly and keeps modules bold
-  const qr = useMemo(
-    () => QRCode.create(qrPayload || cardNo || 'UNASSIGNED', { errorCorrectionLevel: 'L' }),
-    [qrPayload, cardNo]
-  );
-
-  const side = Math.min(height, width * .45);
-  const n = qr.modules.size;
-  const margin = 2;
-  const path = useMemo(() => {
-    let d = '';
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (qr.modules.get(r, c)) {
-          d += `M${c + margin} ${r + margin}h1v1h-1z`;
-        }
-      }
-    }
-    return d;
-  }, [qr, n]);
-
-  const tx = enabled ? x + side + 10 : x;
   return (
     <g>
-      {enabled && (
-        <g>
-          <rect x={x - 1} y={y - 1} width={side + 2} height={side + 2} rx="3" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-          <svg
-            x={x}
-            y={y}
-            width={side}
-            height={side}
-            viewBox={`0 0 ${n + margin * 2} ${n + margin * 2}`}
-            shapeRendering="crispEdges"
-          >
-            <rect width={n + margin * 2} height={n + margin * 2} fill="#ffffff" />
-            <path d={path} fill="#000000" />
-          </svg>
-        </g>
-      )}
       <TextBlock
         text="STUDENT ID"
-        x={tx}
+        x={x}
         y={y + 6}
-        width={width - (tx - x)}
+        width={width}
         fontSize={13}
         fill="#475569"
         weight={700}
@@ -776,9 +712,9 @@ export function CardCode({
       />
       <TextBlock
         text={cardNo}
-        x={tx}
+        x={x}
         y={y + 24}
-        width={width - (tx - x)}
+        width={width}
         fontSize={18.5}
         fill="#0f172a"
         weight={800}

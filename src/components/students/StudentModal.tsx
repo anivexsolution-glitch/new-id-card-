@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { CardStatus, SchoolSettings, Student } from '../../types';
 import { hasValidStudentPhoto, sanitizeStudentPhotoUrl } from '../../utils/photoUtils';
+import {
+  ATTENDANCE_QR_VERSION,
+  generateOpaqueAttendanceToken,
+  isValidAttendanceToken,
+} from '../../utils/attendanceQr';
 import { X, Upload, User, AlertCircle, ShieldAlert } from 'lucide-react';
 
 interface StudentModalProps {
@@ -164,6 +169,17 @@ export const StudentModal: React.FC<StudentModalProps> = ({
         ? new Date().toISOString()
         : studentToEdit?.statusUpdatedAt || new Date().toISOString(),
       verificationId: studentToEdit?.verificationId,
+      attendanceToken:
+        studentToEdit && isValidAttendanceToken(studentToEdit.attendanceToken)
+          ? studentToEdit.attendanceToken
+          : isValidAttendanceToken(formData.attendanceToken)
+          ? formData.attendanceToken
+          : generateOpaqueAttendanceToken(),
+      attendanceTokenVersion: ATTENDANCE_QR_VERSION,
+      attendanceTokenAssignedAt:
+        studentToEdit?.attendanceTokenAssignedAt ||
+        formData.attendanceTokenAssignedAt ||
+        new Date().toISOString(),
     };
 
     onSave(studentRecord);

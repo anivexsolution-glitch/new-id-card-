@@ -744,7 +744,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               { key: 'principalSignature', label: 'Signature' },
               { key: 'schoolAddress', label: 'School Address' },
               { key: 'schoolContact', label: 'School Phone' },
-              { key: 'barcode', label: 'QR Code' },
             ].map((item) => {
               const isChecked =
                 formData.visibleFields?.[item.key as keyof SchoolSettings['visibleFields']] !== false;

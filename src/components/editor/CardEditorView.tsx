@@ -16,7 +16,6 @@ import {
   getPairedTemplateId,
 } from '../../constants/initialData';
 import { CR80Card } from '../cards/CR80Card';
-import { buildStudentQrPayload } from '../cards/CardDesignSystem';
 import { exportElementAsPng, exportSingleCardPdf, formatExportError } from '../../utils/export';
 import { StatusText } from '../ui/EnterpriseUI';
 import {
@@ -36,7 +35,6 @@ import {
   Users,
   Image as ImageIcon,
   Shapes,
-  QrCode,
   ScanBarcode,
   Palette,
   ListTree,
@@ -87,7 +85,6 @@ type LeftToolKey =
   | 'fields'
   | 'images'
   | 'shapes'
-  | 'qrcode'
   | 'barcode'
   | 'background'
   | 'layers';
@@ -98,7 +95,6 @@ type CanvasElementKey =
   | 'photo'
   | 'studentName'
   | 'details'
-  | 'qrcode'
   | 'signature'
   | 'background';
 
@@ -108,8 +104,7 @@ const TOOL_RAIL_ITEMS: { key: LeftToolKey; label: string; icon: React.ComponentT
   { key: 'fields', label: 'Student Fields', icon: Users },
   { key: 'images', label: 'Images', icon: ImageIcon },
   { key: 'shapes', label: 'Shapes', icon: Shapes },
-  { key: 'qrcode', label: 'QR Code', icon: QrCode },
-  { key: 'barcode', label: 'Barcode', icon: ScanBarcode },
+  { key: 'barcode', label: 'Card ID', icon: ScanBarcode },
   { key: 'background', label: 'Background', icon: Palette },
   { key: 'layers', label: 'Layers', icon: ListTree },
 ];
@@ -648,13 +643,6 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
       name: 'Student Details Grid',
       meta: `${customization.fieldValueFontSize || 20}px`,
       visible: true,
-    },
-    {
-      id: 'qrcode' as CanvasElementKey,
-      name: 'QR & Verification Code',
-      meta: customization.showBarcode !== false ? 'Active' : 'Hidden',
-      visible: customization.showBarcode !== false,
-      toggleKey: 'barcode' as const,
     },
     {
       id: 'signature' as CanvasElementKey,
@@ -1419,71 +1407,9 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
           </div>
         );
 
-      case 'qrcode':
-        return (
-          <div className="space-y-4 text-xs">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F6F7] border border-[#E3E7EB]">
-              <div>
-                <span className="font-semibold text-[#202B38] block">Scannable QR Code</span>
-                <span className="text-[11px] text-[#75808C]">
-                  Encodes full student verification record
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                checked={customization.showBarcode ?? true}
-                onChange={(e) =>
-                  commitCustomization((prev) => ({ ...prev, showBarcode: e.target.checked }))
-                }
-                className="w-4 h-4 accent-[#24364B] cursor-pointer"
-              />
-            </div>
-
-            {(customization.showBarcode ?? true) && (
-              <div className="space-y-2.5">
-                <div className="p-3 rounded-lg bg-[#202B38] text-white font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap">
-                  <div className="text-[#A77C50] font-bold uppercase tracking-wider mb-1">
-                    Live QR Verification URL · {activeStudent.name}
-                  </div>
-                  {buildStudentQrPayload(activeStudent, schoolSettings)}
-                </div>
-                {onOpenLiveVerification && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenLiveVerification(activeStudent)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open Live Verification Page</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        );
-
       case 'barcode':
         return (
           <div className="space-y-4 text-xs">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F6F7] border border-[#E3E7EB]">
-              <div>
-                <span className="font-semibold text-[#202B38] block">
-                  Card Verification Strip &amp; Code
-                </span>
-                <span className="text-[11px] text-[#75808C]">
-                  Displays CR80 verification block on card reverse/front
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                checked={customization.showBarcode ?? true}
-                onChange={(e) =>
-                  commitCustomization((prev) => ({ ...prev, showBarcode: e.target.checked }))
-                }
-                className="w-4 h-4 accent-[#24364B] cursor-pointer"
-              />
-            </div>
-
             <div className="space-y-1.5">
               <label className="block font-semibold text-[#202B38]">
                 Active Student Card ID Number
@@ -1502,6 +1428,22 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
               >
                 Update Card ID Number
               </button>
+            </div>
+            {onOpenLiveVerification && (
+              <button
+                type="button"
+                onClick={() => onOpenLiveVerification(activeStudent)}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Live Verification Page</span>
+              </button>
+            )}
+            <div className="p-2.5 rounded-lg bg-[#25845A]/10 border border-[#25845A]/25 text-[11px] text-[#202B38] leading-snug">
+              <strong className="text-[#25845A]">Back-Side Attendance QR (Mandatory):</strong>{' '}
+              Every printed card back always includes a 25 mm black-on-white opaque QR code encoding{' '}
+              <span className="font-mono text-[10px]">ANIVEX:ATTENDANCE:1:&lt;token&gt;</span> with no
+              personal data.
             </div>
           </div>
         );
@@ -1668,7 +1610,6 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
       photo: 'Student Portrait & Frame',
       studentName: 'Student Name Heading',
       details: 'Student Details Grid',
-      qrcode: 'QR & Verification Code',
       signature: 'Principal Signature',
       background: 'Card Surface & Watermark',
     };
@@ -1688,7 +1629,6 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
                 { id: 'photo', label: 'Photo' },
                 { id: 'studentName', label: 'Name' },
                 { id: 'details', label: 'Fields' },
-                { id: 'qrcode', label: 'QR' },
                 { id: 'signature', label: 'Sign' },
                 { id: 'background', label: 'BG' },
               ] as const
@@ -2045,38 +1985,6 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
                 Tip: Drag directly over the student photo on canvas to reposition.
               </p>
             </div>
-          </div>
-        )}
-
-        {selectedElement === 'qrcode' && (
-          <div className="space-y-3">
-            <h5 className="text-[11px] font-bold uppercase tracking-wider text-[#75808C]">
-              QR &amp; Verification Block
-            </h5>
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[#202B38]">Show QR Code</span>
-              <input
-                type="checkbox"
-                checked={customization.showBarcode ?? true}
-                onChange={(e) =>
-                  commitCustomization((prev) => ({ ...prev, showBarcode: e.target.checked }))
-                }
-                className="w-4 h-4 accent-[#24364B]"
-              />
-            </div>
-            <div className="p-2.5 rounded-lg bg-[#202B38] text-white font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap">
-              {buildStudentQrPayload(activeStudent, schoolSettings)}
-            </div>
-            {onOpenLiveVerification && (
-              <button
-                type="button"
-                onClick={() => onOpenLiveVerification(activeStudent)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Open Live Verification</span>
-              </button>
-            )}
           </div>
         )}
 
@@ -2684,21 +2592,6 @@ export const CardEditorView: React.FC<CardEditorViewProps> = ({
                     } rounded transition-all ${
                       selectedElement === 'details'
                         ? 'ring-2 ring-[#24364B] bg-[#24364B]/5'
-                        : 'hover:ring-1 hover:ring-[#24364B]/40'
-                    }`}
-                  />
-                  {/* QR Code Hotspot */}
-                  <button
-                    type="button"
-                    aria-label="Select QR Code"
-                    onClick={() => handleSelectCanvasElement('qrcode', 'qrcode')}
-                    className={`pointer-events-auto absolute ${
-                      isPortrait
-                        ? 'bottom-[3%] left-[5%] w-[26%] h-[12%]'
-                        : 'bottom-[8%] right-[4%] w-[18%] h-[24%]'
-                    } rounded transition-all ${
-                      selectedElement === 'qrcode'
-                        ? 'ring-2 ring-[#24364B] bg-[#24364B]/10'
                         : 'hover:ring-1 hover:ring-[#24364B]/40'
                     }`}
                   />

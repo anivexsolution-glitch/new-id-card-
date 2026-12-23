@@ -15,7 +15,9 @@ import {
   User,
   LogOut,
   Settings,
+  ArrowLeftRight,
 } from 'lucide-react';
+import type { SidebarAccessMode } from './Sidebar';
 
 interface TopBarProps {
   activeTab: ActiveNavTab;
@@ -29,6 +31,8 @@ interface TopBarProps {
   currentUser: AuthenticatedUser | null;
   isDemoMode: boolean;
   onLogout: () => void;
+  accessMode?: SidebarAccessMode;
+  onSwitchModule?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -43,7 +47,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   currentUser,
   isDemoMode,
   onLogout,
+  accessMode = 'id_maker',
+  onSwitchModule,
 }) => {
+  const isTeacher = accessMode === 'teacher';
+  const isIdMakerModule = accessMode === 'id_maker';
+  const isAttendanceModule = accessMode === 'attendance';
   const [searchTerm, setSearchTerm] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -93,6 +102,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const sectionLabel = useMemo(() => {
     switch (activeTab) {
+      case 'hub':
+        return 'School Hub';
+      case 'attendance':
+        return 'Student Attendance';
       case 'dashboard':
         return 'Dashboard';
       case 'students':
@@ -178,21 +191,28 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
 
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
-          <button
-            type="button"
-            onClick={() => onSelectTab('dashboard')}
-            className="font-semibold text-[#75808C] hover:text-[#202B38] transition-colors whitespace-nowrap hidden sm:inline"
-          >
-            THE ID MAKER
-          </button>
+          <span className="font-semibold text-[#75808C] whitespace-nowrap hidden sm:inline">
+            {isTeacher
+              ? 'SCHOLARCARD PRO'
+              : isAttendanceModule
+                ? 'STUDENT ATTENDANCE'
+                : 'THE ID MAKER'}
+          </span>
           <ChevronRight className="w-3.5 h-3.5 text-[#75808C] shrink-0 hidden sm:inline" />
-          <span className="font-bold text-[#202B38] truncate">{sectionLabel}</span>
+          <span className="font-bold text-[#202B38] truncate">
+            {isTeacher
+              ? 'Teacher Attendance Portal'
+              : isAttendanceModule
+                ? schoolSettings.schoolName || 'Attendance Workspace'
+                : sectionLabel}
+          </span>
         </nav>
       </div>
 
       {/* Right: Search, Notifications, Profile, Contextual Action */}
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-        {/* Quick Student Search */}
+        {/* Quick Student Search (ID Maker module ONLY) */}
+        {isIdMakerModule && (
         <div ref={searchRef} className="relative hidden md:block w-56 lg:w-64">
           <Search className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -239,6 +259,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Text Size Decrease / Increase Controls */}
         <div
@@ -277,7 +298,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
         </div>
 
-        {/* Operational Notifications */}
+        {/* Operational Notifications (ID Maker module ONLY) */}
+        {isIdMakerModule && (
         <div ref={notifRef} className="relative">
           <button
             type="button"
@@ -336,6 +358,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* User Profile Menu */}
         <div ref={profileRef} className="relative">
@@ -372,29 +395,46 @@ export const TopBar: React.FC<TopBarProps> = ({
                   {currentUser?.email || currentUser?.phoneNumber || schoolSettings.schoolName}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectTab('settings');
-                  setShowProfileMenu(false);
-                }}
-                className="w-full px-3.5 py-2 text-left text-xs text-[#202B38] hover:bg-[#F5F6F7] flex items-center gap-2"
-              >
-                <Settings className="w-3.5 h-3.5 text-[#75808C]" />
-                <span>School & Account Settings</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectTab('students');
-                  setShowProfileMenu(false);
-                }}
-                className="w-full px-3.5 py-2 text-left text-xs text-[#202B38] hover:bg-[#F5F6F7] flex items-center gap-2"
-              >
-                <User className="w-3.5 h-3.5 text-[#75808C]" />
-                <span>Student Records ({students.length})</span>
-              </button>
-              <div className="my-1 border-t border-[#E3E7EB]" />
+              {!isTeacher && onSwitchModule && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    onSwitchModule();
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs text-[#24364B] font-semibold hover:bg-[#F5F6F7] flex items-center gap-2"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-[#24364B]" />
+                  <span>Switch Module</span>
+                </button>
+              )}
+              {isIdMakerModule && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTab('settings');
+                      setShowProfileMenu(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs text-[#202B38] hover:bg-[#F5F6F7] flex items-center gap-2"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-[#75808C]" />
+                    <span>School & Account Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTab('students');
+                      setShowProfileMenu(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs text-[#202B38] hover:bg-[#F5F6F7] flex items-center gap-2"
+                  >
+                    <User className="w-3.5 h-3.5 text-[#75808C]" />
+                    <span>Student Records ({students.length})</span>
+                  </button>
+                </>
+              )}
+              {!isTeacher && <div className="my-1 border-t border-[#E3E7EB]" />}
               <button
                 type="button"
                 onClick={() => {
@@ -410,8 +450,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        {/* Single Contextual Primary Action */}
-        {activeTab === 'students' ? (
+        {/* Single Contextual Primary Action (ID Maker module ONLY) */}
+        {!isIdMakerModule ? null : activeTab === 'students' ? (
           <button
             type="button"
             onClick={onOpenAddModal}
@@ -459,7 +499,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Printer className="w-4 h-4" />
             <span>Print Sheets</span>
           </button>
-        ) : (
+        ) : activeTab === 'attendance' ? null : (
           <button
             type="button"
             onClick={() => onSelectTab('editor')}

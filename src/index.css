@@ -117,6 +117,15 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  .attendance-report-print {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
 }
 
 /* Custom scrollbars for dense administrative tables */

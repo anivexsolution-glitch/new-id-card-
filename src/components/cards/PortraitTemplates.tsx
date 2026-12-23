@@ -13,7 +13,7 @@ interface PortraitTemplateProps extends CardRenderProps {
 export const RenderPortraitTemplate: React.FC<PortraitTemplateProps> = (props) => {
   const {
     student, schoolSettings, templateId, showLogo = true, showSignature = true,
-    showBarcode = true, visibleFields, id, className = '',
+    visibleFields, id, className = '',
   } = props;
 
   const cust = props.customization;
@@ -70,7 +70,6 @@ export const RenderPortraitTemplate: React.FC<PortraitTemplateProps> = (props) =
         y={704}
         width={306}
         height={64}
-        enabled={showBarcode}
       />
       {signatureVisible && (
         <Signature

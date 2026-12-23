@@ -15,7 +15,15 @@ import {
   ChevronRight,
   X,
   CreditCard,
+  LayoutGrid,
+  QrCode,
+  FileBarChart2,
+  UserCheck,
+  ArrowLeftRight,
 } from 'lucide-react';
+import type { AttendanceSection } from '../attendance/AttendanceWorkspaceView';
+
+export type SidebarAccessMode = 'id_maker' | 'attendance' | 'teacher';
 
 interface SidebarProps {
   activeTab: ActiveNavTab;
@@ -29,6 +37,10 @@ interface SidebarProps {
   onCloseMobile: () => void;
   onOpenHelp: () => void;
   onLogout: () => void;
+  accessMode?: SidebarAccessMode;
+  attendanceSection?: AttendanceSection;
+  onSelectAttendanceSection?: (section: AttendanceSection) => void;
+  onSwitchModule?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -43,7 +55,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onOpenHelp,
   onLogout,
+  accessMode = 'id_maker',
+  attendanceSection = 'overview',
+  onSelectAttendanceSection,
+  onSwitchModule,
 }) => {
+  const isTeacher = accessMode === 'teacher';
+  const isAttendanceModule = accessMode === 'attendance';
   const navItems: {
     id: ActiveNavTab;
     label: string;
@@ -57,6 +75,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'import', label: 'Bulk Generation', icon: FileSpreadsheet },
     { id: 'export', label: 'Batch Print', icon: Printer },
     { id: 'history', label: 'Export History', icon: History },
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ];
+
+  const teacherNavItems: {
+    id: AttendanceSection;
+    label: string;
+    icon: React.ElementType;
+  }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'scanner', label: 'QR Scanner', icon: QrCode },
+    { id: 'roster', label: 'Class Register', icon: Users },
+    { id: 'reports', label: 'Reports & CSV', icon: FileBarChart2 },
+  ];
+
+  const adminAttendanceNavItems: {
+    id: AttendanceSection;
+    label: string;
+    icon: React.ElementType;
+  }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'scanner', label: 'QR Scanner', icon: QrCode },
+    { id: 'roster', label: 'Class Register', icon: Users },
+    { id: 'teachers', label: 'Teachers & Classes', icon: UserCheck },
+    { id: 'reports', label: 'Reports & CSV', icon: FileBarChart2 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -76,7 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#24364B] text-white flex items-center justify-center shrink-0 overflow-hidden">
-              {schoolSettings.logoUrl ? (
+              {!isTeacher && schoolSettings.logoUrl ? (
                 <img
                   src={schoolSettings.logoUrl}
                   alt={schoolSettings.schoolName}
@@ -90,7 +132,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {!collapsed && (
               <div className="min-w-0">
                 <span className="text-sm font-extrabold tracking-tight text-[#202B38] block truncate">
-                  THE ID MAKER
+                  ScholarCard Pro
                 </span>
                 <span className="text-[11px] text-[#75808C] block truncate">
                   {schoolSettings.schoolName}
@@ -137,51 +179,153 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Primary Workspace Navigation */}
-        <nav className="p-2.5 space-y-0.5" aria-label="Primary Sidebar Navigation">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item.id)}
-                title={collapsed ? item.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
-                className={`w-full flex items-center ${
-                  collapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#24364B] text-white font-semibold'
-                    : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon
-                    className={`w-[18px] h-[18px] shrink-0 ${
-                      isActive ? 'text-white' : 'text-[#75808C]'
-                    }`}
-                  />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                </div>
-                {!collapsed && item.count !== undefined && (
-                  <span
-                    className={`text-xs font-mono tabular-nums ${
-                      isActive ? 'text-white/80' : 'text-[#75808C]'
+        {/* Strictly Module-Isolated Sidebar Navigation */}
+        <nav className="p-2.5 space-y-0.5 overflow-y-auto" aria-label="Primary Sidebar Navigation">
+          {isTeacher ? (
+            <>
+              {!collapsed && (
+                <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#75808C]">
+                  Class Attendance
+                </p>
+              )}
+              {teacherNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = attendanceSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectAttendanceSection?.(item.id);
+                      onCloseMobile();
+                    }}
+                    title={collapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center ${
+                      collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                    } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#24364B] text-white font-semibold'
+                        : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
                     }`}
                   >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                    <Icon
+                      className={`w-[18px] h-[18px] shrink-0 ${
+                        isActive ? 'text-white' : 'text-[#75808C]'
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </>
+          ) : isAttendanceModule ? (
+            <>
+              {!collapsed && (
+                <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#25845A]">
+                  Student Attendance
+                </p>
+              )}
+              {adminAttendanceNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = attendanceSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectAttendanceSection?.(item.id);
+                      onCloseMobile();
+                    }}
+                    title={collapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center ${
+                      collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                    } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#25845A] text-white font-semibold'
+                        : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-[18px] h-[18px] shrink-0 ${
+                        isActive ? 'text-white' : 'text-[#75808C]'
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              {!collapsed && (
+                <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#75808C]">
+                  The ID Maker
+                </p>
+              )}
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center ${
+                      collapsed ? 'justify-center px-2' : 'justify-between px-3'
+                    } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#24364B] text-white font-semibold'
+                        : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        className={`w-[18px] h-[18px] shrink-0 ${
+                          isActive ? 'text-white' : 'text-[#75808C]'
+                        }`}
+                      />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </div>
+                    {!collapsed && item.count !== undefined && (
+                      <span
+                        className={`text-xs font-mono tabular-nums ${
+                          isActive ? 'text-white/80' : 'text-[#75808C]'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </>
+          )}
         </nav>
       </div>
 
-      {/* Bottom Utility Section: Help & Support + User Profile */}
+      {/* Bottom Utility Section: Switch Module + Help & Support + User Profile */}
       <div className="p-2.5 border-t border-[#E3E7EB] space-y-1.5">
+        {!isTeacher && onSwitchModule && (
+          <button
+            type="button"
+            onClick={() => {
+              onSwitchModule();
+              onCloseMobile();
+            }}
+            title={collapsed ? 'Switch Module' : undefined}
+            className={`w-full flex items-center ${
+              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+            } py-2 text-[13px] font-semibold text-[#24364B] bg-[#F5F6F7] hover:bg-[#E8ECF0] border border-[#E3E7EB] rounded-lg transition-colors whitespace-nowrap cursor-pointer`}
+          >
+            <LayoutGrid className="w-4 h-4 shrink-0 hidden" />
+            <ArrowLeftRight className="w-4 h-4 shrink-0 text-[#24364B]" />
+            {!collapsed && <span>Switch Module</span>}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

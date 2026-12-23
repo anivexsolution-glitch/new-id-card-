@@ -98,3 +98,105 @@ export function computeDryRunSchoolSummary(params: {
     reviewNote: 'DRY-RUN PREVIEW ONLY — NOT WRITTEN TO FIRESTORE',
   };
 }
+
+export type SchoolRegistrationErrorKind =
+  | 'already_exists_account'
+  | 'code_collision'
+  | 'token_unverified'
+  | 'permission_denied'
+  | 'conflict_retry'
+  | 'network_unavailable'
+  | 'unknown';
+
+export interface ClassifiedSchoolRegistrationError {
+  kind: SchoolRegistrationErrorKind;
+  userMessage: string;
+  code: string;
+}
+
+/**
+ * Classifies errors from `registerNewSchoolCloud` truthfully.
+ * NEVER blames a school code collision for a Firestore `permission-denied` error.
+ */
+export function classifySchoolRegistrationError(params: {
+  err: unknown;
+  schoolCodeRaw: string;
+  step?: 'token_check' | 'read_summary' | 'read_code' | 'commit_transaction';
+  tokenEmailVerified?: boolean;
+}): ClassifiedSchoolRegistrationError {
+  const errObj = (params.err || {}) as { code?: unknown; message?: unknown };
+  const code = typeof errObj.code === 'string' ? errObj.code : '';
+  const msg = typeof errObj.message === 'string' ? errObj.message : '';
+  const step = params.step || 'commit_transaction';
+
+  if (
+    /already exists for this administrator/i.test(msg) ||
+    (code === 'already-exists' && step === 'read_summary')
+  ) {
+    return {
+      kind: 'already_exists_account',
+      code: code || 'already-exists',
+      userMessage: 'A school registration already exists for this administrator account.',
+    };
+  }
+
+  if (code === 'already-exists' || /already registered/i.test(msg)) {
+    return {
+      kind: 'code_collision',
+      code: code || 'already-exists',
+      userMessage: `School code "${params.schoolCodeRaw}" is already registered. Please choose a unique school code.`,
+    };
+  }
+
+  if (params.tokenEmailVerified === false || step === 'token_check') {
+    return {
+      kind: 'token_unverified',
+      code: code || 'auth/email-not-verified',
+      userMessage:
+        'Your verified email claim is not active in your current session token yet. Please sign out, sign in again, and retry.',
+    };
+  }
+
+  if (code === 'permission-denied' || /missing or insufficient permissions/i.test(msg)) {
+    const stepLabel =
+      step === 'read_summary'
+        ? 'school summary lookup'
+        : step === 'read_code'
+          ? 'school code availability check'
+          : 'school registration write';
+    return {
+      kind: 'permission_denied',
+      code: 'permission-denied',
+      userMessage: `Database permission denied during ${stepLabel} (code: permission-denied). Your school code "${params.schoolCodeRaw}" was NOT flagged as taken — the live Firestore security rules on this database may be outdated or missing. Please ask the platform administrator to verify deployed rules and retry.`,
+    };
+  }
+
+  if (code === 'aborted' || code === 'failed-precondition') {
+    return {
+      kind: 'conflict_retry',
+      code,
+      userMessage:
+        'A temporary database conflict occurred while submitting your registration. Please try again in a moment.',
+    };
+  }
+
+  if (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    /offline|network|failed to fetch/i.test(msg)
+  ) {
+    return {
+      kind: 'network_unavailable',
+      code: code || 'unavailable',
+      userMessage:
+        'Unable to reach the database right now. Please check your internet connection and try again.',
+    };
+  }
+
+  return {
+    kind: 'unknown',
+    code: code || 'unknown',
+    userMessage: msg || 'Could not submit school registration. Please try again.',
+  };
+}
+

@@ -22,9 +22,13 @@ import type {
   SchoolSummaryDoc,
 } from '../types/saas';
 
-import { computeDryRunSchoolSummary, normalizeSchoolCode } from './saasCore';
+import {
+  classifySchoolRegistrationError,
+  computeDryRunSchoolSummary,
+  normalizeSchoolCode,
+} from './saasCore';
 
-export { computeDryRunSchoolSummary, normalizeSchoolCode };
+export { classifySchoolRegistrationError, computeDryRunSchoolSummary, normalizeSchoolCode };
 
 function hydrateSchoolSummary(raw: Record<string, any>): SchoolSummaryDoc {
   const modulesRaw = raw.enabledModules || {};
@@ -117,6 +121,8 @@ export async function checkIsPlatformSuperAdmin(user: User | null): Promise<bool
 export async function lookupSchoolSummaryForOwner(
   ownerId: string
 ): Promise<SchoolStatusLookupResult> {
+  let summaryLookupError: SchoolStatusLookupResult['lookupError'] = null;
+
   try {
     const summarySnap = await getDoc(doc(db, 'schoolSummaries', ownerId));
     if (summarySnap.exists()) {
@@ -127,11 +133,22 @@ export async function lookupSchoolSummaryForOwner(
         legacySchoolName: summary.schoolName,
         legacyLogoUrl: summary.logoUrl,
         legacySchoolCode: summary.schoolCode,
+        lookupError: null,
       };
     }
-  } catch (err) {
-    console.warn('Could not read school summary status:', err);
-    // Fall through to legacy check only if summary doesn't exist/blocked
+  } catch (err: any) {
+    const code = typeof err?.code === 'string' ? err.code : 'unknown';
+    const message =
+      code === 'permission-denied'
+        ? 'Could not verify school status due to a database permission error (schoolSummaries). The live Firestore security rules may not yet include the latest multi-school rules.'
+        : 'Could not reach school registration status right now. Please refresh and try again.';
+    summaryLookupError = {
+      code,
+      path: `schoolSummaries/${ownerId}`,
+      message,
+    };
+    console.warn('School summary lookup error:', JSON.stringify({ code, path: `schoolSummaries/${ownerId}` }));
+    // Fall through to legacy check so already-active legacy owners remain accessible
   }
 
   try {
@@ -144,10 +161,18 @@ export async function lookupSchoolSummaryForOwner(
         legacySchoolName: typeof data?.schoolName === 'string' ? data.schoolName : 'School Workspace',
         legacyLogoUrl: typeof data?.logoUrl === 'string' ? data.logoUrl : '',
         legacySchoolCode: typeof data?.schoolCode === 'string' ? data.schoolCode : '',
+        lookupError: null,
       };
     }
-  } catch {
-    // New account or suspended read blocked
+  } catch (legacyErr: any) {
+    const legacyCode = typeof legacyErr?.code === 'string' ? legacyErr.code : 'unknown';
+    if (legacyCode !== 'permission-denied' && !summaryLookupError) {
+      summaryLookupError = {
+        code: legacyCode,
+        path: `users/${ownerId}/settings/school`,
+        message: 'Could not read workspace status right now. Please refresh and try again.',
+      };
+    }
   }
 
   return {
@@ -156,6 +181,7 @@ export async function lookupSchoolSummaryForOwner(
     legacySchoolName: '',
     legacyLogoUrl: '',
     legacySchoolCode: '',
+    lookupError: summaryLookupError,
   };
 }
 
@@ -165,6 +191,7 @@ export async function lookupSchoolSummaryForOwner(
  *   - Creates `/schoolSummaries/{ownerId}` strictly in `'pending_approval'` status
  *
  * Never grants active access directly from client code; platform Super Admin must approve.
+ * Never misclassifies Firestore `permission-denied` errors as school code collisions.
  */
 export async function registerNewSchoolCloud(
   user: User,
@@ -194,16 +221,50 @@ export async function registerNewSchoolCloud(
     throw new Error('Please provide a valid school contact email.');
   }
 
+  // Ensure the JWT ID token itself reflects email_verified == true (avoids stale-token denials)
+  let tokenEmailVerified = false;
+  try {
+    let tokenResult = await user.getIdTokenResult(false);
+    tokenEmailVerified = tokenResult.claims?.email_verified === true;
+    if (!tokenEmailVerified) {
+      await user.reload();
+      tokenResult = await user.getIdTokenResult(true);
+      tokenEmailVerified = tokenResult.claims?.email_verified === true;
+    }
+  } catch (tokenErr) {
+    const classified = classifySchoolRegistrationError({
+      err: tokenErr,
+      schoolCodeRaw,
+      step: 'token_check',
+      tokenEmailVerified: false,
+    });
+    throw new Error(classified.userMessage);
+  }
+
+  if (!tokenEmailVerified) {
+    const classified = classifySchoolRegistrationError({
+      err: { code: 'auth/email-not-verified' },
+      schoolCodeRaw,
+      step: 'token_check',
+      tokenEmailVerified: false,
+    });
+    throw new Error(classified.userMessage);
+  }
+
   const nowIso = new Date().toISOString();
   const summaryRef = doc(db, 'schoolSummaries', user.uid);
   const codeRef = doc(db, 'schoolCodes', schoolCodeLower);
+  let currentStep: 'read_summary' | 'read_code' | 'commit_transaction' = 'read_summary';
 
   try {
     await runTransaction(db, async (tx) => {
+      currentStep = 'read_summary';
       const existingSummary = await tx.get(summaryRef);
       if (existingSummary.exists()) {
         throw new Error('A school registration already exists for this administrator account.');
       }
+
+      currentStep = 'read_code';
       const existingCode = await tx.get(codeRef);
       if (existingCode.exists()) {
         throw new Error(
@@ -211,6 +272,7 @@ export async function registerNewSchoolCloud(
         );
       }
 
+      currentStep = 'commit_transaction';
       tx.set(codeRef, {
         schoolCodeLower,
         schoolId: user.uid,
@@ -246,21 +308,25 @@ export async function registerNewSchoolCloud(
       });
     });
   } catch (err: any) {
-    const code = err?.code || '';
-    const msg = typeof err?.message === 'string' ? err.message : '';
-    if (
-      code === 'permission-denied' ||
-      code === 'already-exists' ||
-      /already registered/i.test(msg)
-    ) {
-      if (/already registered|already exists/i.test(msg)) {
-        throw err;
-      }
-      throw new Error(
-        `School code "${schoolCodeRaw}" could not be reserved (it may already be in use). Please try a unique school code.`
+    const classified = classifySchoolRegistrationError({
+      err,
+      schoolCodeRaw,
+      step: currentStep,
+      tokenEmailVerified,
+    });
+    if (classified.kind === 'permission_denied' || classified.kind === 'unknown') {
+      console.error(
+        'School registration Firestore error:',
+        JSON.stringify({
+          step: currentStep,
+          code: classified.code,
+          kind: classified.kind,
+          paths: [`schoolSummaries/${user.uid}`, `schoolCodes/${schoolCodeLower}`],
+          emailVerified: tokenEmailVerified,
+        })
       );
     }
-    throw err;
+    throw new Error(classified.userMessage);
   }
 
   return {

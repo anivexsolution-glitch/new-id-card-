@@ -27,6 +27,7 @@ interface SchoolOnboardingCardProps {
   initialSchoolName?: string;
   initialSchoolCode?: string;
   onRegisterSchool?: (input: SchoolRegistrationInput) => Promise<void>;
+  lookupWarning?: string;
   onRefreshStatus?: () => void;
   onSwitchToSchoolLogin?: () => void;
   onLogout: () => void;
@@ -39,6 +40,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
   initialSchoolName = '',
   initialSchoolCode = '',
   onRegisterSchool,
+  lookupWarning = '',
   onRefreshStatus,
   onSwitchToSchoolLogin,
   onLogout,
@@ -127,6 +129,16 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
               </div>
 
               <form onSubmit={handleSubmit} className="p-6 space-y-4">
+                {lookupWarning && !errorMsg && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-lg bg-[#C18A38]/10 border border-[#C18A38]/30 flex items-start gap-2.5 text-xs text-[#8A6122]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{lookupWarning}</span>
+                  </div>
+                )}
+
                 {errorMsg && (
                   <div
                     role="alert"

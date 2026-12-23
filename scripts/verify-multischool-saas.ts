@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  classifySchoolRegistrationError,
   computeDryRunSchoolSummary,
   isSchoolStatusAllowedAccess,
   normalizeSchoolCode,
@@ -304,6 +305,107 @@ assert(appTsx.includes('subscribeSchoolStudentsOnly'), 'Attendance mode avoids m
 console.log('\n6. Preservation Check');
 const metadata = JSON.parse(readText('metadata.json'));
 assert(String(metadata.name || '').includes('ScholarCard Pro'), 'metadata.json keeps app name ScholarCard Pro');
+
+// 7. Error Classification, Named DB Mapping & Netlify SPA Fallback
+console.log('\n7. Error Classification, Named DB Mapping & Netlify SPA Fallback');
+const errPermDenied = classifySchoolRegistrationError({
+  err: { code: 'permission-denied', message: 'Missing or insufficient permissions.' },
+  schoolCodeRaw: 'QA23122026',
+  step: 'commit_transaction',
+  tokenEmailVerified: true,
+});
+assert(
+  errPermDenied.kind === 'permission_denied' &&
+    !/already in use|already registered/i.test(errPermDenied.userMessage) &&
+    errPermDenied.userMessage.includes('NOT flagged as taken'),
+  'permission-denied is NOT misclassified as a school code collision (QA23122026)'
+);
+const errCollision = classifySchoolRegistrationError({
+  err: { code: 'already-exists', message: 'Document already exists' },
+  schoolCodeRaw: 'QA231226NIVI7F4',
+  step: 'read_code',
+  tokenEmailVerified: true,
+});
+assert(
+  errCollision.kind === 'code_collision' && /already registered/i.test(errCollision.userMessage),
+  'true already-exists collision is accurately classified (QA231226NIVI7F4)'
+);
+const errExistingAccount = classifySchoolRegistrationError({
+  err: new Error('A school registration already exists for this administrator account.'),
+  schoolCodeRaw: 'QA23122026',
+  step: 'read_summary',
+  tokenEmailVerified: true,
+});
+assert(errExistingAccount.kind === 'already_exists_account', 'existing account registration classified distinctly');
+const errStaleToken = classifySchoolRegistrationError({
+  err: { code: 'permission-denied', message: 'Missing or insufficient permissions.' },
+  schoolCodeRaw: 'QA23122026',
+  step: 'token_check',
+  tokenEmailVerified: false,
+});
+assert(errStaleToken.kind === 'token_unverified', 'unverified JWT claim classified as token_unverified');
+const errConflict = classifySchoolRegistrationError({
+  err: { code: 'aborted', message: 'Transaction aborted' },
+  schoolCodeRaw: 'QA23122026',
+  step: 'commit_transaction',
+  tokenEmailVerified: true,
+});
+assert(errConflict.kind === 'conflict_retry', 'transaction abort classified as retryable conflict');
+const errNetwork = classifySchoolRegistrationError({
+  err: { code: 'unavailable', message: 'The service is currently unavailable.' },
+  schoolCodeRaw: 'QA23122026',
+  step: 'read_code',
+  tokenEmailVerified: true,
+});
+assert(errNetwork.kind === 'network_unavailable', 'unavailable error classified as network_unavailable');
+
+assert(
+  saasTs.includes('classifySchoolRegistrationError') &&
+    !saasTs.includes('could not be reserved (it may already be in use)'),
+  'saasFirestore.ts removed misleading permission-denied collision message'
+);
+assert(
+  saasTs.includes('lookupError') && saasTs.includes('getIdTokenResult'),
+  'saasFirestore.ts surfaces lookupError and checks JWT email_verified claim'
+);
+assert(
+  rules.includes('getAfter(/databases/$(database)/documents/schoolCodes/$(incoming().schoolCodeLower)).data.schoolId == schoolId') &&
+    rules.includes('existsAfter(/databases/$(database)/documents/schoolSummaries/$(request.auth.uid))'),
+  'firestore.rules tightens schoolSummaries <-> schoolCodes atomic cross-checks'
+);
+
+const firebaseJson = JSON.parse(readText('firebase.json'));
+const fsConfigArr = Array.isArray(firebaseJson.firestore) ? firebaseJson.firestore : [firebaseJson.firestore];
+assert(
+  fsConfigArr.some(
+    (entry: any) =>
+      entry?.database === 'ai-studio-scholarcardprosc-1f6195a0-cd14-4253-9e80-cff1910a092d' &&
+      entry?.rules === 'firestore.rules'
+  ),
+  'firebase.json maps rules explicitly to the named database'
+);
+assert(
+  !fsConfigArr.some((entry: any) => entry?.database === '(default)'),
+  'firebase.json does not silently target (default) database'
+);
+
+const redirectsPath = path.join(root, 'public', '_redirects');
+assert(fs.existsSync(redirectsPath), 'public/_redirects exists for Netlify SPA fallback');
+const redirectsContent = fs.readFileSync(redirectsPath, 'utf8').trim();
+const redirectLines = redirectsContent.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+assert(
+  redirectLines.length === 1 && /^\/\*\s+\/index\.html\s+200$/.test(redirectLines[0]),
+  'public/_redirects has exactly one non-forced /* /index.html 200 rule'
+);
+const netlifyTomlPath = path.join(root, 'netlify.toml');
+assert(
+  !fs.existsSync(netlifyTomlPath) || !/\[\[redirects\]\]/.test(fs.readFileSync(netlifyTomlPath, 'utf8')),
+  'no duplicate conflicting [[redirects]] in netlify.toml'
+);
+assert(
+  fs.existsSync(path.join(root, 'scripts', 'verify-firestore-rules-emulator.mjs')),
+  'safe local-only Firestore Emulator test script is present'
+);
 
 console.log(`\nMulti-School SaaS Checks Complete: ${passed} passed, ${failed} failed\n`);
 if (failed > 0) {

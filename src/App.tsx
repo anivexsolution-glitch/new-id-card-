@@ -238,6 +238,7 @@ export default function App() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('none');
   const [schoolStatus, setSchoolStatus] = useState<SchoolWorkspaceStatus>('none');
   const [schoolSummary, setSchoolSummary] = useState<SchoolSummaryDoc | null>(null);
+  const [schoolLookupWarning, setSchoolLookupWarning] = useState<string>('');
   const [isSuperAdminMode, setIsSuperAdminMode] = useState<'none' | 'locked' | 'verified'>('none');
   const [platformSummaries, setPlatformSummaries] = useState<SchoolSummaryDoc[]>([]);
   const [platformAuditLogs, setPlatformAuditLogs] = useState<PlatformAuditLogDoc[]>([]);
@@ -462,6 +463,7 @@ export default function App() {
 
       setSchoolStatus(statusLookup.status);
       setSchoolSummary(statusLookup.summary);
+      setSchoolLookupWarning(statusLookup.lookupError?.message || '');
 
       if (!isSchoolStatusAllowedAccess(statusLookup.status)) {
         // New ('none'), 'pending_approval', or 'suspended': DO NOT mount any workspace listeners
@@ -538,6 +540,7 @@ export default function App() {
       setActiveModule('none');
       setSchoolStatus('none');
       setSchoolSummary(null);
+      setSchoolLookupWarning('');
       setIsSuperAdminMode('none');
       setPlatformSummaries([]);
       setPlatformAuditLogs([]);
@@ -841,6 +844,7 @@ export default function App() {
       setActiveModule('none');
       setSchoolStatus('none');
       setSchoolSummary(null);
+      setSchoolLookupWarning('');
       setIsSuperAdminMode('none');
       setTeacherMode('none');
       setTeacherSchoolCodeLower('');
@@ -890,6 +894,7 @@ export default function App() {
     setAdminSignupDraft(null);
     writeSessionJson(ADMIN_DRAFT_KEY, null);
     setSchoolSummary(created);
+    setSchoolLookupWarning('');
     setSchoolStatus('pending_approval');
     triggerToast(
       `Submitted "${created.schoolName}" for platform approval. Access unlocks once approved.`
@@ -1869,6 +1874,7 @@ export default function App() {
         mode="register"
         initialSchoolName={matchedAdminDraft?.schoolName || ''}
         initialSchoolCode={matchedAdminDraft?.schoolCode || ''}
+        lookupWarning={schoolLookupWarning}
         onRegisterSchool={handleRegisterNewSchool}
         onLogout={handleLogout}
       />

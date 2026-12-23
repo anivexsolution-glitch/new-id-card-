@@ -1554,7 +1554,9 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/schoolCodes/$(incoming().schoolCodeLower))
-        && getAfter(/databases/$(database)/documents/schoolCodes/$(incoming().schoolCodeLower)).data.ownerId == request.auth.uid;
+        && getAfter(/databases/$(database)/documents/schoolCodes/$(incoming().schoolCodeLower)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/schoolCodes/$(incoming().schoolCodeLower)).data.schoolId == schoolId
+        && getAfter(/databases/$(database)/documents/schoolCodes/$(incoming().schoolCodeLower)).data.schoolCodeLower == incoming().schoolCodeLower;
       allow update: if isValidId(schoolId)
         && isValidSchoolSummaryDoc(incoming(), schoolId)
         && incoming().schoolId == existing().schoolId
@@ -1595,6 +1597,7 @@ service cloud.firestore {
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && !exists(/databases/$(database)/documents/schoolCodes/$(codeLower))
+        && existsAfter(/databases/$(database)/documents/schoolSummaries/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/schoolSummaries/$(request.auth.uid)).data.schoolCodeLower == codeLower;
       allow update, delete: if false;
     }

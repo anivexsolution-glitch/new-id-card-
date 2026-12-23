@@ -96,6 +96,11 @@ export interface TeacherLookupResult {
   directory: TeacherDirectoryEntry | null;
   membership: TeacherMembership | null;
   status: 'none' | 'pending' | 'active' | 'rejected' | 'revoked';
+  lookupError?: {
+    code: string;
+    path: string;
+    message: string;
+  } | null;
 }
 
 const ATTENDANCE_CONFIG_ID = 'default';
@@ -1963,9 +1968,23 @@ export async function lookupTeacherDirectoryCloud(
             ? 'rejected'
             : 'revoked';
     return { directory, membership, status };
-  } catch (err) {
-    console.warn('Teacher directory lookup skipped or denied:', err);
-    return { directory: null, membership: null, status: 'none' };
+  } catch (err: any) {
+    const code = typeof err?.code === 'string' ? err.code : 'unknown';
+    const path = `teacherDirectory/${teacherUid}`;
+    console.warn('Teacher directory lookup error:', JSON.stringify({ code, path }));
+    return {
+      directory: null,
+      membership: null,
+      status: 'none',
+      lookupError: {
+        code,
+        path,
+        message:
+          code === 'permission-denied'
+            ? 'Database permission denied while checking teacher membership. Ensure the latest Firestore security rules are deployed.'
+            : 'Could not check teacher membership status right now.',
+      },
+    };
   }
 }
 

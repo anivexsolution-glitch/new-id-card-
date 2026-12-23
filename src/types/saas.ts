@@ -72,6 +72,11 @@ export interface SchoolStatusLookupResult {
   legacySchoolName: string;
   legacyLogoUrl: string;
   legacySchoolCode: string;
+  lookupError?: {
+    code: string;
+    path: string;
+    message: string;
+  } | null;
 }
 
 /**

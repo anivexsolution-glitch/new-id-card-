@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-scholarcardprosc-1f6195a0-cd14-4253-9e80-cff1910a092d",
+      "rules": "firestore.rules"
+    }
+  ]
+}

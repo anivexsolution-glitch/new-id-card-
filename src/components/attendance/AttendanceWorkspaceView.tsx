@@ -33,6 +33,8 @@ import { TeacherAssignmentsPanel } from './TeacherAssignmentsPanel';
 import { AttendanceReportsPanel } from './AttendanceReportsPanel';
 import { AttendanceSettingsPanel } from './AttendanceSettingsPanel';
 import './attendance-ui.css';
+import { TeacherFlatView } from './TeacherFlatView';
+import './teacher-flat.css';
 
 export type AttendanceSection =
   | 'overview'
@@ -171,6 +173,34 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
       .map((a) => a.classKey)
       .join(', ');
   }, [isTeacherPortal, classAssignments]);
+
+  if (isTeacherPortal) {
+    return (
+      <TeacherFlatView
+        students={students}
+        records={records}
+        config={config}
+        assignedClasses={classAssignments.filter((a) => a.status === 'active' && assignedSlugs.has(a.classSlug)).map((a) => a.classKey)}
+        activeSection={effectiveSection}
+        onSelectSection={onSelectSection}
+      >
+        {effectiveSection === 'scanner' && (
+          <AttendanceScannerPanel
+            students={students}
+            records={records}
+            config={config}
+            operator={operator}
+            cameraOnly
+            schoolName={schoolName}
+            onScanPayload={onScanPayload}
+          />
+        )}
+        {effectiveSection === 'reports' && (
+          <AttendanceReportsPanel students={students} records={records} sessions={sessions} config={config} schoolName={schoolName} />
+        )}
+      </TeacherFlatView>
+    );
+  }
 
   return (
     <div className="attendance-workspace min-w-0 w-full px-3 py-4 sm:p-6 max-w-[1360px] mx-auto space-y-4">

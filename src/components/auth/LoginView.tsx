@@ -328,11 +328,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const anyBusy = isGoogleLoading || isEmailLoading || isResetLoading || isVerifyActionLoading;
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] flex flex-col justify-center items-center px-4 py-8 sm:py-10">
-      <div className="w-full max-w-[440px]">
+    <div className="school-portal-shell bg-[#F5F6F7] flex flex-col justify-start sm:justify-center items-center px-3.5 sm:px-6 py-5 sm:py-10">
+      <div className="w-full max-w-[460px] min-w-0">
         {/* Brand Header */}
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-lg bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-12 h-12 rounded-xl bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
             {schoolSettings.logoUrl ? (
               <img
                 src={schoolSettings.logoUrl}
@@ -341,14 +341,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <CreditCard className="w-4 h-4 text-[#A77C50]" />
+              <CreditCard className="w-6 h-6 text-[#E5C192]" />
             )}
           </div>
           <div className="min-w-0">
-            <h1 className="text-[17px] font-extrabold tracking-tight text-[#202B38] leading-tight">
+            <h1 className="text-xl font-semibold tracking-normal text-[#202B38] leading-tight">
               ScholarCard Pro
             </h1>
-            <p className="text-[11px] text-[#75808C] truncate">
+            <p className="text-xs text-[#536477] leading-snug">
               School Identity, ID Cards &amp; Attendance
             </p>
           </div>
@@ -356,12 +356,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         {/* Pending Email Verification Gate */}
         {pendingVerificationUser ? (
-          <div className="bg-white rounded-[10px] border border-[#E3E7EB] overflow-hidden">
-            <div className="px-6 pt-5 pb-4 border-b border-[#E3E7EB]">
+          <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
+            <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-[#E3E7EB]">
               <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50]">
                 Verification Pending
               </p>
-              <h2 className="text-base font-bold text-[#202B38] mt-0.5">
+              <h2 className="text-lg font-semibold text-[#202B38] mt-0.5">
                 Verify Your Email Address
               </h2>
               <p className="text-xs text-[#75808C] mt-1 leading-relaxed">
@@ -369,7 +369,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </p>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-4 sm:p-6 space-y-4">
               {errorMsg && (
                 <div
                   role="alert"
@@ -389,7 +389,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               <div className="p-3.5 rounded-lg bg-[#F5F6F7] border border-[#E3E7EB] text-xs space-y-1">
                 <p className="font-semibold text-[#202B38]">Verification link sent to:</p>
-                <p className="font-mono text-[#24364B] break-all">
+                <p className="ui-code text-[#24364B] break-all">
                   {pendingVerificationUser.email}
                 </p>
                 {selectedIntent === 'teacher' && (
@@ -403,7 +403,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 type="button"
                 onClick={handleVerifyContinue}
                 disabled={isVerifyActionLoading}
-                className="w-full h-10 bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="w-full min-h-[46px] bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {isVerifyActionLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -437,9 +437,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-white rounded-[10px] border border-[#E3E7EB] overflow-hidden">
+          <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
             {/* Compact Flat Segmented Selector: School Admin Login vs Teacher Login */}
-            <div className="px-5 pt-5">
+            <div className="px-4 sm:px-5 pt-5">
               <div
                 role="radiogroup"
                 aria-label="Account type"
@@ -450,7 +450,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   role="radio"
                   aria-checked={selectedIntent === 'admin'}
                   onClick={() => selectIntent('admin')}
-                  className={`h-9 px-3 text-xs rounded-md transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#24364B] ${
+                  className={`min-h-[44px] px-2 text-sm leading-tight rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#24364B] ${
                     selectedIntent === 'admin'
                       ? 'bg-white text-[#202B38] border border-[#D8DEE4] font-semibold'
                       : 'bg-transparent text-[#536477] border border-transparent font-medium hover:text-[#202B38]'
@@ -463,7 +463,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   role="radio"
                   aria-checked={selectedIntent === 'teacher'}
                   onClick={() => selectIntent('teacher')}
-                  className={`h-9 px-3 text-xs rounded-md transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#24364B] ${
+                  className={`min-h-[44px] px-2 text-sm leading-tight rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#24364B] ${
                     selectedIntent === 'teacher'
                       ? 'bg-white text-[#202B38] border border-[#D8DEE4] font-semibold'
                       : 'bg-transparent text-[#536477] border border-transparent font-medium hover:text-[#202B38]'
@@ -479,7 +479,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className={`py-2.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 ${
+                className={`min-h-[44px] py-2.5 text-sm font-semibold transition-colors cursor-pointer border-b-2 ${
                   authMode === 'signin'
                     ? 'text-[#202B38] border-[#24364B]'
                     : 'text-[#75808C] border-transparent hover:text-[#202B38]'
@@ -490,7 +490,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signup')}
-                className={`py-2.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 ${
+                className={`min-h-[44px] py-2.5 text-sm font-semibold transition-colors cursor-pointer border-b-2 ${
                   authMode === 'signup'
                     ? 'text-[#202B38] border-[#24364B]'
                     : 'text-[#75808C] border-transparent hover:text-[#202B38]'
@@ -500,9 +500,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-4">
+            <div className="p-5 sm:p-4 sm:p-6 space-y-4">
               <div>
-                <h2 className="text-[15px] font-bold text-[#202B38]">
+                <h2 className="text-lg font-semibold text-[#202B38]">
                   {selectedIntent === 'teacher'
                     ? authMode === 'signin'
                       ? 'Teacher Sign In'
@@ -546,7 +546,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <div>
                       <label
                         htmlFor="auth-school-name"
-                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                        className="block text-sm font-medium text-[#202B38] mb-1"
                       >
                         School Name *
                       </label>
@@ -559,7 +559,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           value={schoolName}
                           onChange={(e) => setSchoolName(e.target.value)}
                           placeholder="e.g., Sunrise Academy"
-                          className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                          className="w-full min-h-[44px] text-base pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                         />
                       </div>
                     </div>
@@ -567,7 +567,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <div>
                       <label
                         htmlFor="auth-admin-school-code"
-                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                        className="block text-sm font-medium text-[#202B38] mb-1"
                       >
                         Unique School Code *
                       </label>
@@ -580,11 +580,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           value={adminSchoolCode}
                           onChange={(e) => setAdminSchoolCode(e.target.value)}
                           placeholder="e.g., SUNRISE-101"
-                          className="w-full h-9 text-sm font-mono uppercase pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                          className="w-full min-h-[44px] text-base font-mono uppercase pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                         />
                       </div>
                       {normalizedAdminCode && (
-                        <p className="text-[11px] font-mono text-[#75808C] mt-1">
+                        <p className="text-xs ui-code text-[#536477] mt-1">
                           Reserved code: {normalizedAdminCode}
                         </p>
                       )}
@@ -598,7 +598,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <div>
                       <label
                         htmlFor="auth-teacher-school-code"
-                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                        className="block text-sm font-medium text-[#202B38] mb-1"
                       >
                         School Code *
                       </label>
@@ -611,11 +611,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           value={teacherSchoolCode}
                           onChange={(e) => setTeacherSchoolCode(e.target.value)}
                           placeholder="e.g., SCHOOL-101"
-                          className="w-full h-9 text-sm font-mono uppercase pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                          className="w-full min-h-[44px] text-base font-mono uppercase pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                         />
                       </div>
                       {normalizedTeacherCode && (
-                        <p className="text-[11px] font-mono text-[#75808C] mt-1">
+                        <p className="text-xs ui-code text-[#536477] mt-1">
                           School code: {normalizedTeacherCode}
                         </p>
                       )}
@@ -624,7 +624,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <div>
                       <label
                         htmlFor="auth-teacher-subject"
-                        className="block text-xs font-semibold text-[#202B38] mb-1"
+                        className="block text-sm font-medium text-[#202B38] mb-1"
                       >
                         Subject *
                       </label>
@@ -637,7 +637,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           value={subject}
                           onChange={(e) => setSubject(e.target.value)}
                           placeholder="e.g., Mathematics"
-                          className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                          className="w-full min-h-[44px] text-base pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                         />
                       </div>
                     </div>
@@ -648,7 +648,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <div>
                     <label
                       htmlFor="auth-fullname"
-                      className="block text-xs font-semibold text-[#202B38] mb-1"
+                      className="block text-sm font-medium text-[#202B38] mb-1"
                     >
                       {selectedIntent === 'teacher' ? 'Full Name *' : 'Administrator Name *'}
                     </label>
@@ -666,7 +666,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                             ? 'e.g., Priya Verma'
                             : 'e.g., Rajesh Sharma'
                         }
-                        className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        className="w-full min-h-[44px] text-base pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                       />
                     </div>
                   </div>
@@ -675,7 +675,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <div>
                   <label
                     htmlFor="auth-email"
-                    className="block text-xs font-semibold text-[#202B38] mb-1"
+                    className="block text-sm font-medium text-[#202B38] mb-1"
                   >
                     Email Address *
                   </label>
@@ -691,7 +691,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       placeholder={
                         selectedIntent === 'teacher' ? 'teacher@school.edu' : 'admin@school.edu'
                       }
-                      className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full min-h-[44px] text-base pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                   </div>
                 </div>
@@ -729,7 +729,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       placeholder={
                         authMode === 'signin' ? 'Enter your password' : 'Create a strong password'
                       }
-                      className="w-full h-9 text-sm pl-9 pr-10 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full min-h-[44px] text-base pl-9 pr-10 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                     <button
                       type="button"
@@ -746,7 +746,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <div>
                     <label
                       htmlFor="auth-confirm-password"
-                      className="block text-xs font-semibold text-[#202B38] mb-1"
+                      className="block text-sm font-medium text-[#202B38] mb-1"
                     >
                       Confirm Password *
                     </label>
@@ -760,7 +760,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter password"
-                        className="w-full h-9 text-sm pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                        className="w-full min-h-[44px] text-base pl-9 pr-3 rounded-lg border border-[#E3E7EB] bg-white text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                       />
                     </div>
                   </div>
@@ -769,7 +769,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   type="submit"
                   disabled={anyBusy}
-                  className="w-full h-10 bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer mt-1"
+                  className="w-full min-h-[46px] bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer mt-1"
                 >
                   {isEmailLoading ? (
                     <>
@@ -809,7 +809,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={anyBusy}
-                className="w-full h-9 bg-white hover:bg-[#F5F6F7] text-[#202B38] border border-[#E3E7EB] text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
+                className="w-full min-h-[46px] bg-white hover:bg-[#F5F6F7] text-[#202B38] border border-[#E3E7EB] text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
               >
                 {isGoogleLoading ? (
                   <>

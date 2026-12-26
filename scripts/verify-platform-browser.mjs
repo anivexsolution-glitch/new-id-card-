@@ -1,5 +1,7 @@
 /** Synthetic Chromium E2E. Refuse any non-loopback Firebase or application endpoint. */
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
@@ -14,6 +16,15 @@ const check=(label)=>{checks++;console.log('E2E PASS',label)};
 const seed=async(uid,verified=true,claim=false)=>{const email=`${uid}@qa.example`;await auth.createUser({uid,email,password,emailVerified:verified,displayName:uid});if(claim)await auth.setCustomUserClaims(uid,{superAdmin:true});return email;};
 const wait=async(locator)=>locator.waitFor({state:'visible',timeout:20000});
 const newPage=async(viewport={width:390,height:844})=>{const context=await browser.newContext({viewport});await context.route('**/*',route=>{const url=new URL(route.request().url());if(['127.0.0.1','localhost'].includes(url.hostname)||['data:','blob:'].includes(url.protocol))return route.continue();return route.abort()});const page=await context.newPage();page.setDefaultTimeout(12000);return page};
+// Screen checks include hidden-overflow risk inside the scrollable workspace, not just the page.
+const screenshotDir=process.env.QA_SCREENSHOT_DIR;
+if(screenshotDir)mkdirSync(screenshotDir,{recursive:true});
+const assertMobileWidth=async(page,label)=>{
+  const sizes=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth,main:[...document.querySelectorAll('.print-main')].map(n=>({scroll:n.scrollWidth,client:n.clientWidth}))}));
+  assert.ok(sizes.document<=sizes.viewport+2, label+' document overflow '+JSON.stringify(sizes));
+  for(const m of sizes.main)assert.ok(m.scroll<=m.client+2,label+' workspace overflow '+JSON.stringify(sizes));
+};
+const capture=async(page,name)=>{if(screenshotDir)await page.screenshot({path:join(screenshotDir,name+'.png'),fullPage:false});};
 const signIn=async(p,email,teacher=false)=>{await p.goto(base);if(teacher)await p.getByRole('radio',{name:'Teacher Login',exact:true}).click();await p.locator('#auth-email').fill(email);await p.locator('#auth-password').fill(password);await p.getByRole('button',{name:teacher?'Sign In as Teacher':'Sign In as School Admin',exact:true}).click();};
 const register=async(p,name,code)=>{await wait(p.getByRole('heading',{name:'Register Your School Workspace'}));await p.locator('#reg-school-name').fill(name);await p.locator('#reg-school-code').fill(code);await p.getByRole('button',{name:'Submit for Approval'}).click();await wait(p.getByRole('button',{name:'Refresh Approval Status'}));};
 try {
@@ -21,6 +32,9 @@ try {
  browser=await chromium.launch({headless:true,...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}),args:['--no-sandbox']});
  const schoolA=await seed('qa_school_a',false),schoolB=await seed('qa_school_b'),ops=await seed('qa_platform',true,true),teacher=await seed('qa_teacher');
  const a=await newPage(),b=await newPage(),p=await newPage({width:1280,height:850});
+ await a.goto(base);await wait(a.getByRole('radio',{name:'School Admin Login',exact:true}));
+ for(const width of [320,360,390,430,768]){await a.setViewportSize({width,height:844});await assertMobileWidth(a,'login '+width);await wait(a.getByRole('radio',{name:'Teacher Login',exact:true}));}
+ await a.setViewportSize({width:390,height:844});await capture(a,'01-login-mobile');check('Login responsive at 320, 360, 390, 430 and 768px');
  await signIn(a,schoolA);await wait(a.getByRole('heading',{name:'Verify Your Email Address'}));assert.equal(await a.getByText('Register Your School Workspace').count(),0);check('Unverified school cannot enter or register');
  await auth.updateUser('qa_school_a',{emailVerified:true});await a.getByRole('button',{name:/I've Verified My Email/}).click();await register(a,'QA School Alpha','QA-101');await signIn(b,schoolB);await register(b,'QA School Beta','QA-102');check('Verified independent school registrations enter approval gate');
  await p.goto(`${base}/platform-admin`);await p.locator('#pa-email').fill(ops);await p.locator('#pa-password').fill(password);await p.getByRole('button',{name:'Sign In',exact:true}).click();await wait(p.getByText('School Directory & Status',{exact:true}));
@@ -32,7 +46,9 @@ try {
  await p.locator('#notice-target').selectOption('qa_school_a');await p.locator('#notice-title').fill('QA Alpha only');await p.locator('#notice-body').fill('Synthetic targeted notice');await p.getByRole('button',{name:'Preview announcement'}).click();await p.getByRole('button',{name:'Publish announcement'}).click();await wait(p.getByText('Announcement published in-app.',{exact:true}));
  await p.locator('#notice-target').selectOption('all');await p.locator('#notice-title').fill('QA All schools');await p.locator('#notice-body').fill('Synthetic platform notice');await p.getByRole('button',{name:'Preview announcement'}).click();await p.getByRole('button',{name:'Publish announcement'}).click();await wait(p.getByText('Announcement published in-app.',{exact:true}));
  for(const x of [a,b])await x.getByRole('button',{name:/Billing & platform announcements/}).click();await wait(a.getByText('QA Alpha only',{exact:true}));await wait(a.getByText('QA All schools',{exact:true}));await wait(b.getByText('QA All schools',{exact:true}));assert.equal(await b.getByText('QA Alpha only',{exact:true}).count(),0);await wait(a.getByText('2026-12',{exact:true}));assert.equal(await b.getByText('2026-12',{exact:true}).count(),0);check('Targeted notice and invoices isolated; broadcast visible to both');
- for(const x of [a,b]){const overflow=await x.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert.equal(overflow,false)}check('390px mobile module and billing view has no horizontal overflow');
+ for(const width of [320,360,390,430,768]){for(const x of [a,b]){await x.setViewportSize({width,height:844});await assertMobileWidth(x,'module chooser and billing '+width);}}
+ await a.setViewportSize({width:390,height:844});await a.getByRole('button',{name:/Billing & platform announcements/}).click();await capture(a,'02-school-module-mobile');
+ check('Module chooser and billing responsive at five screen widths');
  await a.setViewportSize({width:1280,height:850});await a.getByRole('button',{name:/The ID Maker/}).click();await wait(a.getByText('Dashboard',{exact:true}).first());
  for(let n=0;n<30;n++){if((await db.doc('users/qa_school_a/settings/school').get()).exists)break;await new Promise(r=>setTimeout(r,300));}const settings=(await db.doc('users/qa_school_a/settings/school').get()).data();assert.equal(settings.schoolName,'QA School Alpha');assert.equal((await db.collection('users/qa_school_a/students').get()).size,0);check('New school initializes its own branding and empty student roster');
  await b.goto(`${base}/platform-admin`);await wait(b.getByRole('heading',{name:'Access Denied'}));check('Ordinary school admin denied direct platform route');
@@ -40,6 +56,49 @@ try {
  // Synthetic class fixture, not sourced from any actual student record.
  const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',createdAt:now,updatedAt:now});
  await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByText(/Teacher Attendance Portal/).first());assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
+ // Exercise the actual school administrator roster synchronization, required before a teacher can see student records.
+ await a.getByRole('button',{name:'Sync Teacher Roster',exact:true}).click();
+ await wait(a.getByText(/Synced 1 minimal roster records/));
+ const projection=(await db.doc('users/qa_school_a/teacherRoster/qa_student').get()).data();
+ assert.equal(projection.name,'Synthetic Student');assert.equal(projection.ownerId,'qa_school_a');assert.equal(projection.guardianPhone,undefined);
+ check('School admin sync projects only the minimal assigned student roster');
+ await a.setViewportSize({width:390,height:844});await assertMobileWidth(a,'school teacher assignment 390');await capture(a,'06-school-teacher-admin-mobile');
+ // Check all teacher screens on a narrow portrait viewport as well as tablet.
+ const teacherNav=t.getByRole('navigation',{name:'Attendance Module Tabs'});
+ const teacherSections=[['Overview','Attendance Overview'],['QR Scanner','QR Gate Scanner'],['Class Register','Class / Section Register'],['Reports & CSV','Attendance Reports']];
+ for(const width of [320,360,390,430,768]){
+  await t.setViewportSize({width,height:844});
+  for(const [label,heading] of teacherSections){
+   await teacherNav.getByRole('button',{name:label,exact:true}).click();
+   await wait(t.getByRole('heading',{name:heading,exact:true}));
+   await assertMobileWidth(t,'teacher '+label+' '+width);
+  }
+  assert.equal(await teacherNav.getByRole('button',{name:'Teachers & Classes'}).count(),0);
+  assert.equal(await teacherNav.getByRole('button',{name:'Settings',exact:true}).count(),0);
+ }
+ check('Teacher overview, scanner, register and reports responsive at five widths; admin tools remain hidden');
+ await t.setViewportSize({width:390,height:844});
+ await teacherNav.getByRole('button',{name:'QR Scanner',exact:true}).click();
+ await t.getByRole('textbox',{name:'Manual QR payload'}).fill('invalid-demo-token');
+ await t.getByRole('button',{name:'Verify',exact:true}).click();
+ await wait(t.getByText(/Invalid|unrecognized|INVALID_PAYLOAD|INVALID_FORMAT|Rejected/i).last());
+ await capture(t,'03-teacher-scanner-mobile');
+ check('Invalid QR rejected through teacher mobile scanner');
+ await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
+ await wait(t.getByText('Synthetic Student',{exact:true}).first());
+ await t.getByLabel('Attendance date').fill('2026-12-23');
+ for(const status of ['Present','Late','Absent','Leave']){const button=t.getByRole('button',{name:'Mark '+status,exact:true});await wait(button);const box=await button.boundingBox();assert.ok(box&&box.height>=40&&box.x>=0&&box.x+box.width<=390+1,'attendance mark control clipped: '+status);}
+ await t.getByRole('button',{name:'Mark Present',exact:true}).click();
+ let marked=false;
+ for(let n=0;n<40;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();marked=records.docs.some(x=>x.data().studentId==='qa_student'&&x.data().status==='present'&&x.data().dateKey==='2026-12-23');if(marked)break;await new Promise(r=>setTimeout(r,300));}
+ assert.ok(marked,'manual attendance did not persist in emulator');
+ await capture(t,'04-teacher-roster-mobile');check('Teacher mobile Present button persists only the assigned sample student record');
+ await teacherNav.getByRole('button',{name:'Reports & CSV',exact:true}).click();
+ await t.getByRole('button',{name:'Daily Student',exact:true}).click();
+ const [csv]=await Promise.all([t.waitForEvent('download'),t.getByRole('button',{name:'Export CSV',exact:true}).click()]);
+ assert.match(csv.suggestedFilename(),/attendance_daily_students/);
+ await capture(t,'05-teacher-reports-mobile');check('Teacher report exports downloadable CSV');
+
  const row=p.getByRole('row').filter({hasText:'QA School Alpha'});await row.getByRole('button',{name:'Suspend',exact:true}).click();await p.getByRole('button',{name:'Confirm Update'}).click();await wait(a.getByRole('heading',{name:'QA School Alpha Access Disabled'}));check('School suspension updates active session without another login');
  console.log(`${checks} Chromium end-to-end scenario groups passed.`);
 }finally{if(browser)await browser.close();vite.kill();await deleteApp(app)}

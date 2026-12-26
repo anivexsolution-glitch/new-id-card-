@@ -1,19 +1,13 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import { SchoolAccountPanel } from './PlatformOperationsPanel';
-import {
-  ArrowRight,
-  CalendarCheck,
-  CreditCard,
-  Lock,
-  LogOut,
-} from 'lucide-react';
+import { ArrowRight, Building2, CalendarCheck, CreditCard, Lock, LogOut } from 'lucide-react';
 import type { ActiveModule, SchoolEnabledModules } from '../../types/saas';
 
 interface ModuleSelectorViewProps {
   schoolName: string;
   schoolId?: string;
   legacySchoolCode?: string;
-  onEnrollLegacy?: (code:string)=>Promise<void>;
+  onEnrollLegacy?: (code: string) => Promise<void>;
   schoolLogoUrl?: string;
   userEmail?: string | null;
   enabledModules?: SchoolEnabledModules;
@@ -21,16 +15,7 @@ interface ModuleSelectorViewProps {
   onLogout: () => void;
 }
 
-/**
- * Full-screen clean Module Selector shell shown after School Admin login.
- *
- * STRICT OWNER REQUIREMENT:
- *   - NO sidebar
- *   - NO topbar / header bar / breadcrumb
- *   - NO mixed stats / KPIs / other module content
- *   - TWO large primary cards ONLY: The ID Maker (first) and Student Attendance (second)
- *   - Subtle school context + discreet Sign out action only
- */
+/** Intentionally separate from module navigation; no data from either module is shown here. */
 export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
   schoolName,
   schoolId,
@@ -42,132 +27,117 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
   onSelectModule,
   onLogout,
 }) => {
-  const [enrollOpen,setEnrollOpen]=useState(false);
-  const [enrollCode,setEnrollCode]=useState(legacySchoolCode);
-  const [enrollBusy,setEnrollBusy]=useState(false);
-  const [enrollError,setEnrollError]=useState('');
-  const idMakerEnabled = enabledModules.idMaker !== false;
-  const attendanceEnabled = enabledModules.attendance !== false;
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [enrollCode, setEnrollCode] = useState(legacySchoolCode);
+  const [enrollBusy, setEnrollBusy] = useState(false);
+  const [enrollError, setEnrollError] = useState('');
+  const modules = [
+    {
+      id: 'id_maker' as const,
+      title: 'The ID Maker',
+      description: 'Manage students, design ID cards, import Excel files and print in bulk.',
+      icon: CreditCard,
+      enabled: enabledModules.idMaker !== false,
+      action: 'Open ID Maker',
+      tone: 'navy',
+    },
+    {
+      id: 'attendance' as const,
+      title: 'Student Attendance',
+      description: 'Scan QR cards, manage class registers, assign teachers and review reports.',
+      icon: CalendarCheck,
+      enabled: enabledModules.attendance !== false,
+      action: 'Open Attendance',
+      tone: 'green',
+    },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] flex flex-col justify-center items-center px-4 py-10 sm:px-6 text-[#202B38]">
-      <div className="w-full max-w-[820px] space-y-8">
-        {/* Subtle School Context (NOT a topbar or navbar) */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[10px] bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
+    <div className="school-portal-shell bg-[#F5F6F7] px-3.5 sm:px-6 py-5 sm:py-12 text-[#202B38]">
+      <main className="mx-auto w-full max-w-[880px] min-w-0 space-y-4 sm:space-y-6">
+        <section aria-label="School workspace" className="flex items-start justify-between gap-3 min-w-0">
+          <div className="flex gap-3 min-w-0 flex-1">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#24364B] flex items-center justify-center shrink-0 overflow-hidden">
               {schoolLogoUrl ? (
-                <img
-                  src={schoolLogoUrl}
-                  alt={schoolName}
-                  className="w-full h-full object-contain bg-white p-1"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <CreditCard className="w-5 h-5 text-[#A77C50]" />
-              )}
+                <img src={schoolLogoUrl} alt="" className="w-full h-full object-contain bg-white p-1" referrerPolicy="no-referrer" />
+              ) : <Building2 aria-hidden="true" className="w-6 h-6 text-white" />}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-extrabold tracking-tight text-[#202B38] truncate">
-                {schoolName || 'School Workspace'}
-              </p>
-              <p className="text-xs text-[#75808C] truncate">
-                Choose a module to open{userEmail ? ` · ${userEmail}` : ''}
-              </p>
+              <p className="text-xs font-medium text-[#536477]">ScholarCard Pro · School workspace</p>
+              <h1 className="text-lg sm:text-2xl font-semibold leading-snug break-words">{schoolName || 'Your school'}</h1>
+              {userEmail && <p className="text-xs text-[#536477] break-all">{userEmail}</p>}
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onLogout}
-            className="self-start sm:self-center inline-flex items-center gap-1.5 text-xs font-semibold text-[#75808C] hover:text-[#C44949] transition-colors cursor-pointer px-2 py-1.5 rounded-lg"
-          >
-            <LogOut className="w-3.5 h-3.5" />
+          <button type="button" onClick={onLogout}
+            className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 text-sm font-medium text-[#536477] hover:text-[#C44949] px-2 sm:px-3 rounded-lg border border-[#E3E7EB] bg-white">
+            <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Sign out</span>
           </button>
+        </section>
+
+        <div>
+          <h2 className="text-xl sm:text-2xl font-semibold leading-tight">Choose your module</h2>
+          <p className="mt-1 text-sm text-[#536477]">Open a dedicated workspace for the task you need.</p>
         </div>
 
-        {/* EXACTLY Two Large Module Cards — The ID Maker FIRST, Student Attendance SECOND */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          {/* Card 1: The ID Maker */}
-          <button
-            type="button"
-            disabled={!idMakerEnabled}
-            onClick={() => idMakerEnabled && onSelectModule('id_maker')}
-            className={`group text-left rounded-[16px] border p-7 sm:p-8 flex flex-col justify-between min-h-[240px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#24364B] focus-visible:ring-offset-2 ${
-              idMakerEnabled
-                ? 'bg-white border-[#E3E7EB] hover:border-[#24364B] cursor-pointer'
-                : 'bg-[#F0F2F4] border-[#E3E7EB] opacity-70 cursor-not-allowed'
-            }`}
-          >
-            <div className="space-y-5">
-              <div className="w-14 h-14 rounded-[12px] bg-[#24364B] text-[#E5C192] flex items-center justify-center">
-                {idMakerEnabled ? (
-                  <CreditCard className="w-7 h-7" />
-                ) : (
-                  <Lock className="w-6 h-6" />
-                )}
+        <section aria-label="Available modules" className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+          {modules.map(({ id, title, description, icon: Icon, enabled, action, tone }) => (
+            <button key={id} type="button" disabled={!enabled}
+              onClick={() => enabled && onSelectModule(id)}
+              className={`group min-w-0 w-full text-left rounded-2xl border p-4 sm:p-6 flex flex-col gap-4 md:min-h-[215px] justify-between transition-colors ${enabled
+                ? 'bg-white border-[#DDE3E8] hover:border-[#648275] hover:shadow-sm cursor-pointer'
+                : 'bg-[#F0F2F4] border-[#E3E7EB] cursor-not-allowed'}`}>
+              <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                <div className={`w-12 h-12 rounded-xl shrink-0 flex items-center justify-center ${!enabled ? 'bg-[#E3E7EB] text-[#536477]' : tone === 'green' ? 'bg-[#E4F2EB] text-[#25845A]' : 'bg-[#24364B] text-white'}`}>
+                  {enabled ? <Icon className="w-6 h-6" aria-hidden="true" /> : <Lock className="w-5 h-5" aria-hidden="true" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-lg sm:text-xl font-semibold leading-snug break-words">{title}</h2>
+                  <p className="text-sm mt-1.5 leading-relaxed text-[#536477] break-words">{description}</p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#202B38]">
-                  The ID Maker
-                </h1>
-                <p className="text-sm text-[#536477] mt-2 leading-relaxed">
-                  Student records, 30 ID card templates, studio editor, bulk Excel import, and
-                  duplex A4/PVC printing.
-                </p>
+              <div className={`flex items-center justify-between gap-2 min-w-0 border-t border-[#E3E7EB] pt-3 text-sm font-semibold ${!enabled ? 'text-[#536477]' : tone === 'green' ? 'text-[#25845A]' : 'text-[#24364B]'}`}>
+                <span>{enabled ? action : 'Disabled by platform'}</span>
+                {enabled ? <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" /> : <Lock className="w-4 h-4 text-[#75808C]" aria-hidden="true" />}
               </div>
-            </div>
+            </button>
+          ))}
+        </section>
 
-            <div className="pt-6 flex items-center justify-between text-sm font-bold text-[#24364B]">
-              <span>{idMakerEnabled ? 'Open ID Maker' : 'Disabled by platform'}</span>
-              {idMakerEnabled && (
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-              )}
-            </div>
-          </button>
-
-          {/* Card 2: Student Attendance */}
-          <button
-            type="button"
-            disabled={!attendanceEnabled}
-            onClick={() => attendanceEnabled && onSelectModule('attendance')}
-            className={`group text-left rounded-[16px] border p-7 sm:p-8 flex flex-col justify-between min-h-[240px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25845A] focus-visible:ring-offset-2 ${
-              attendanceEnabled
-                ? 'bg-white border-[#E3E7EB] hover:border-[#25845A] cursor-pointer'
-                : 'bg-[#F0F2F4] border-[#E3E7EB] opacity-70 cursor-not-allowed'
-            }`}
-          >
-            <div className="space-y-5">
-              <div className="w-14 h-14 rounded-[12px] bg-[#25845A]/12 text-[#25845A] flex items-center justify-center">
-                {attendanceEnabled ? (
-                  <CalendarCheck className="w-7 h-7" />
-                ) : (
-                  <Lock className="w-6 h-6" />
-                )}
-              </div>
-              <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#202B38]">
-                  Student Attendance
-                </h2>
-                <p className="text-sm text-[#536477] mt-2 leading-relaxed">
-                  QR gate scanner, daily class register, teacher approvals &amp; assignments, and
-                  attendance reports.
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-6 flex items-center justify-between text-sm font-bold text-[#25845A]">
-              <span>{attendanceEnabled ? 'Open Attendance' : 'Disabled by platform'}</span>
-              {attendanceEnabled && (
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-              )}
-            </div>
-          </button>
-        </div>
-        {onEnrollLegacy && <section className="bg-white border border-[#E3E7EB] rounded-xl p-4 space-y-3"><p className="text-sm font-semibold">Connect existing school to platform directory</p><p className="text-xs text-[#75808C]">Preserves the existing account, student records and templates. Enables school billing and unique-code joins.</p>{enrollOpen?<form className="space-y-2" onSubmit={async e=>{e.preventDefault();setEnrollBusy(true);setEnrollError('');try{await onEnrollLegacy(enrollCode)}catch(err){setEnrollError(err instanceof Error?err.message:'Could not enroll school.')}finally{setEnrollBusy(false)}}}><label htmlFor="legacy-code" className="text-xs font-semibold">Existing unique school code</label><input id="legacy-code" required minLength={3} maxLength={40} value={enrollCode} onChange={e=>setEnrollCode(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"/>{enrollError&&<p role="alert" className="text-xs text-red-700">{enrollError}</p>}<button disabled={enrollBusy} className="bg-[#24364B] text-white rounded-lg px-3 py-2 text-sm">Confirm enrollment</button></form>:<button type="button" onClick={()=>setEnrollOpen(true)} className="text-sm underline">Enroll existing workspace</button>}</section>}
+        {onEnrollLegacy && (
+          <section className="bg-white border border-[#E3E7EB] rounded-xl p-4 space-y-3 min-w-0">
+            <h3 className="text-base font-semibold">Connect existing school to platform directory</h3>
+            <p className="text-sm text-[#536477]">Preserves the existing account, student records and templates. Enables school billing and unique-code joins.</p>
+            {enrollOpen ? (
+              <form className="space-y-3" onSubmit={async e => {
+                e.preventDefault();
+                setEnrollBusy(true);
+                setEnrollError('');
+                try { await onEnrollLegacy(enrollCode); }
+                catch (err) { setEnrollError(err instanceof Error ? err.message : 'Could not enroll school.'); }
+                finally { setEnrollBusy(false); }
+              }}>
+                <label htmlFor="legacy-code" className="block text-sm font-medium">Existing unique school code</label>
+                <input id="legacy-code" required minLength={3} maxLength={40} value={enrollCode}
+                  onChange={e => setEnrollCode(e.target.value)}
+                  className="w-full min-h-[44px] border border-[#E3E7EB] rounded-lg px-3 py-2 text-base ui-code" />
+                {enrollError && <p role="alert" className="text-sm text-red-700 break-words">{enrollError}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button disabled={enrollBusy} className="min-h-[44px] bg-[#24364B] text-white rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">
+                    {enrollBusy ? 'Enrolling…' : 'Confirm enrollment'}
+                  </button>
+                  <button type="button" disabled={enrollBusy} onClick={() => {setEnrollOpen(false); setEnrollError('');}}
+                    className="min-h-[44px] px-4 py-2 text-sm text-[#536477] border rounded-lg">Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <button type="button" onClick={() => setEnrollOpen(true)} className="min-h-[44px] text-sm font-semibold text-[#24364B] underline">Enroll existing workspace</button>
+            )}
+          </section>
+        )}
         {schoolId && <SchoolAccountPanel key={schoolId} schoolId={schoolId} />}
-      </div>
+        <footer className="text-center text-xs text-[#536477] pt-2">Anivex Solution · <a href="https://anivexsolution.in" target="_blank" rel="noopener noreferrer" className="hover:underline">anivexsolution.in</a></footer>
+      </main>
     </div>
   );
 };

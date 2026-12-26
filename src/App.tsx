@@ -1800,7 +1800,7 @@ export default function App() {
       logoUrl: '',
     };
     return (
-      <div className="print-app-shell flex h-screen bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
+      <div className="print-app-shell workspace-shell flex bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
         <Sidebar
           activeTab="attendance"
           onSelectTab={() => undefined}
@@ -1832,16 +1832,16 @@ export default function App() {
             accessMode="teacher"
           />
           {toastState && (
-            <div className="no-print fixed bottom-5 right-5 z-50 bg-[#202B38] text-white text-xs px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2 border border-[#E3E7EB]/20">
+            <div className="no-print workspace-toast fixed z-50 bg-[#202B38] text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-start gap-2 border border-[#E3E7EB]/20">
               {toastState.tone === 'error' ? (
                 <AlertCircle className="w-4 h-4 text-[#C44949] shrink-0" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-[#25845A] shrink-0" />
               )}
-              <span>{toastState.message}</span>
+              <span role={toastState.tone === 'error' ? 'alert' : 'status'} className="min-w-0 break-words">{toastState.message}</span>
             </div>
           )}
-          <main className="print-main flex-1 overflow-y-auto">
+          <main className="print-main flex-1 min-h-0 min-w-0 overflow-y-auto">
             <AttendanceWorkspaceView
               activeSection={attendanceSection}
               onSelectSection={setAttendanceSection}
@@ -1941,7 +1941,7 @@ export default function App() {
   // STRICTLY ISOLATED STUDENT ATTENDANCE MODULE (ZERO ID Maker sidebar, search, alerts, templates, or print UI)
   if (activeModule === 'attendance') {
     return (
-      <div className="print-app-shell flex h-screen bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
+      <div className="print-app-shell workspace-shell flex bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
         <Sidebar
           activeTab="attendance"
           onSelectTab={() => undefined}
@@ -1977,17 +1977,17 @@ export default function App() {
           />
 
           {toastState && (
-            <div className="no-print fixed bottom-5 right-5 z-50 bg-[#202B38] text-white text-xs px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2 border border-[#E3E7EB]/20">
+            <div className="no-print workspace-toast fixed z-50 bg-[#202B38] text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-start gap-2 border border-[#E3E7EB]/20">
               {toastState.tone === 'error' ? (
                 <AlertCircle className="w-4 h-4 text-[#C44949] shrink-0" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-[#25845A] shrink-0" />
               )}
-              <span>{toastState.message}</span>
+              <span role={toastState.tone === 'error' ? 'alert' : 'status'} className="min-w-0 break-words">{toastState.message}</span>
             </div>
           )}
 
-          <main className="print-main flex-1 overflow-y-auto">
+          <main className="print-main flex-1 min-h-0 min-w-0 overflow-y-auto">
             <AttendanceWorkspaceView
               activeSection={attendanceSection}
               onSelectSection={setAttendanceSection}
@@ -2029,7 +2029,7 @@ export default function App() {
 
   // STRICTLY ISOLATED THE ID MAKER MODULE (ZERO Attendance menus, listeners, or data)
   return (
-    <div className="print-app-shell flex h-screen bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
+    <div className="print-app-shell workspace-shell flex bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -2070,17 +2070,17 @@ export default function App() {
         />
 
         {toastState && (
-          <div className="no-print fixed bottom-5 right-5 z-50 bg-[#202B38] text-white text-xs px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2 border border-[#E3E7EB]/20">
+          <div className="no-print workspace-toast fixed z-50 bg-[#202B38] text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-start gap-2 border border-[#E3E7EB]/20">
             {toastState.tone === 'error' ? (
               <AlertCircle className="w-4 h-4 text-[#C44949] shrink-0" />
             ) : (
               <CheckCircle2 className="w-4 h-4 text-[#25845A] shrink-0" />
             )}
-            <span>{toastState.message}</span>
+            <span role={toastState.tone === 'error' ? 'alert' : 'status'} className="min-w-0 break-words">{toastState.message}</span>
           </div>
         )}
 
-        <main className="print-main flex-1 overflow-y-auto">
+        <main className="print-main flex-1 min-h-0 min-w-0 overflow-y-auto">
 
           {activeTab === 'dashboard' && (
             <DashboardView

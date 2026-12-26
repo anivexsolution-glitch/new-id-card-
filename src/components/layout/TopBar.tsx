@@ -178,28 +178,28 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, [students, isDemoMode]);
 
   return (
-    <header className="no-print h-16 bg-white border-b border-[#E3E7EB] px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0 z-20">
+    <header className="no-print min-h-[64px] bg-white border-b border-[#E3E7EB] px-2.5 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0 z-20">
       {/* Left: Mobile Drawer Toggle + Breadcrumbs */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="lg:hidden p-2 -ml-1 rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
+          className="lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
-          <span className="font-semibold text-[#75808C] whitespace-nowrap hidden sm:inline">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
+          <span className="font-medium text-[#536477] whitespace-nowrap hidden lg:inline">
             {isTeacher
               ? 'SCHOLARCARD PRO'
               : isAttendanceModule
                 ? 'STUDENT ATTENDANCE'
                 : 'THE ID MAKER'}
           </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#75808C] shrink-0 hidden sm:inline" />
-          <span className="font-bold text-[#202B38] truncate">
+          <ChevronRight className="w-3.5 h-3.5 text-[#75808C] shrink-0 hidden lg:inline" />
+          <span className="font-semibold text-[#202B38] leading-tight min-w-0 break-words line-clamp-2 sm:truncate">
             {isTeacher
               ? 'Teacher Attendance Portal'
               : isAttendanceModule
@@ -210,7 +210,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Right: Search, Notifications, Profile, Contextual Action */}
-      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {/* Quick Student Search (ID Maker module ONLY) */}
         {isIdMakerModule && (
         <div ref={searchRef} className="relative hidden md:block w-56 lg:w-64">
@@ -265,7 +265,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div
           role="group"
           aria-label="Text size controls"
-          className="inline-flex items-center h-9 rounded-lg border border-[#E3E7EB] bg-white overflow-hidden shrink-0"
+          className="inline-flex items-center h-[44px] rounded-lg border border-[#E3E7EB] bg-white overflow-hidden shrink-0"
         >
           <button
             type="button"
@@ -273,7 +273,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={textScale <= 85}
             title="Decrease text size"
             aria-label="Decrease text size"
-            className="h-full px-2.5 text-xs font-bold text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors border-r border-[#E3E7EB]"
+            className="h-full min-w-[40px] px-2 text-sm font-semibold text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors border-r border-[#E3E7EB]"
           >
             A-
           </button>
@@ -282,7 +282,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={handleResetText}
             title="Reset text size to 100%"
             aria-label={`Current text size ${textScale} percent, click to reset`}
-            className="hidden sm:inline-flex items-center justify-center h-full px-2 text-[11px] font-mono tabular-nums text-[#75808C] hover:text-[#202B38] hover:bg-[#F5F6F7] transition-colors border-r border-[#E3E7EB]"
+            className="hidden sm:inline-flex items-center justify-center h-full px-2 text-xs tabular-nums text-[#75808C] hover:text-[#202B38] hover:bg-[#F5F6F7] transition-colors border-r border-[#E3E7EB]"
           >
             {textScale}%
           </button>
@@ -292,7 +292,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={textScale >= 125}
             title="Increase text size"
             aria-label="Increase text size"
-            className="h-full px-2.5 text-xs font-bold text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="h-full min-w-[40px] px-2 text-sm font-semibold text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             A+
           </button>
@@ -305,7 +305,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={() => setShowNotifications((v) => !v)}
             aria-label="Notifications"
-            className="relative p-2 rounded-lg border border-[#E3E7EB] bg-white text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] transition-colors"
+            className="relative min-w-[40px] min-h-[44px] grid place-items-center rounded-lg border border-[#E3E7EB] bg-white text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] transition-colors"
           >
             <Bell className="w-4 h-4" />
             {notifications.length > 0 && (
@@ -314,10 +314,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-1.5 w-80 bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg overflow-hidden z-40">
+            <div className="fixed sm:absolute right-2 sm:right-0 top-[68px] sm:top-auto mt-1.5 w-[min(320px,calc(100vw-16px))] bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg overflow-hidden z-40">
               <div className="px-4 py-2.5 border-b border-[#E3E7EB] bg-[#F5F6F7] flex items-center justify-between">
                 <span className="text-xs font-bold text-[#202B38]">Workspace Alerts</span>
-                <span className="text-[11px] font-mono tabular-nums text-[#75808C]">
+                <span className="text-xs tabular-nums text-[#75808C]">
                   {notifications.length}
                 </span>
               </div>
@@ -380,13 +380,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {(currentUser?.displayName || currentUser?.email || currentUser?.phoneNumber || 'U').charAt(0)}
               </div>
             )}
-            <span className="hidden xl:inline text-xs font-semibold text-[#202B38] max-w-[130px] truncate">
+            <span className="hidden xl:inline text-sm font-semibold text-[#202B38] max-w-[130px] truncate">
               {currentUser?.displayName || currentUser?.email?.split('@')[0] || currentUser?.phoneNumber || 'Account'}
             </span>
           </button>
 
           {showProfileMenu && (
-            <div className="absolute right-0 mt-1.5 w-60 bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg py-1.5 z-40">
+            <div className="absolute right-0 mt-1.5 w-[min(240px,calc(100vw-16px))] bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg py-1.5 z-40">
               <div className="px-3.5 py-2 border-b border-[#E3E7EB]">
                 <p className="text-xs font-semibold text-[#202B38] truncate">
                   {currentUser?.displayName || currentUser?.phoneNumber || 'Signed-in User'}

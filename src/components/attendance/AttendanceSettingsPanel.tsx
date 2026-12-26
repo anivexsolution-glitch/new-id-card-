@@ -119,7 +119,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
   };
 
   return (
-    <div className="space-y-5">
+    <div className="attendance-settings min-w-0 space-y-4">
       {/* Schedule, Timezone & Working Days */}
       <section className="bg-white border border-[#E3E7EB] rounded-[12px] p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E3E7EB] pb-3">
@@ -164,7 +164,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               disabled={!isAdmin}
               value={draft.entryStartTime}
               onChange={(e) => setDraft({ ...draft, entryStartTime: e.target.value })}
-              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38]"
+              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
             />
           </div>
           <div>
@@ -174,7 +174,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               disabled={!isAdmin}
               value={draft.lateCutoffTime}
               onChange={(e) => setDraft({ ...draft, lateCutoffTime: e.target.value })}
-              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38]"
+              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
             />
           </div>
         </div>
@@ -214,7 +214,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               disabled={!isAdmin}
               value={newHolidayDate}
               onChange={(e) => setNewHolidayDate(e.target.value)}
-              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38]"
+              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
             />
             <input
               type="text"
@@ -239,7 +239,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               {draft.holidays.map((h) => (
                 <li key={h.dateKey} className="px-3 py-2 flex items-center justify-between text-xs">
                   <span>
-                    <span className="font-mono tabular-nums font-semibold text-[#202B38] mr-2">
+                    <span className="tabular-nums font-semibold text-[#202B38] mr-2">
                       {h.dateKey}
                     </span>
                     <span className="text-[#536477]">{h.label}</span>
@@ -363,7 +363,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
                 ) : (
                   notifications.slice(0, 50).map((item) => (
                     <tr key={item.id}>
-                      <td className="py-2 px-3 font-mono tabular-nums text-[#536477]">
+                      <td className="py-2 px-3 tabular-nums text-[#536477]">
                         {item.dateKey}
                       </td>
                       <td className="py-2 px-3 font-semibold text-[#202B38]">{item.studentName}</td>
@@ -485,7 +485,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               Append-only log of QR marks, manual marks, finalizations, and audited edits.
             </p>
           </div>
-          <span className="text-[11px] font-mono tabular-nums text-[#75808C]">
+          <span className="text-[11px] tabular-nums text-[#75808C]">
             {auditLogs.length} events
           </span>
         </div>
@@ -510,7 +510,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               ) : (
                 auditLogs.slice(0, 100).map((log) => (
                   <tr key={log.id}>
-                    <td className="py-2 px-4 font-mono tabular-nums text-[11px] text-[#536477]">
+                    <td className="py-2 px-4 tabular-nums text-[11px] text-[#536477]">
                       {log.occurredAtIso.replace('T', ' ').slice(0, 19)}
                     </td>
                     <td className="py-2 px-4 uppercase text-[11px] font-semibold text-[#202B38]">

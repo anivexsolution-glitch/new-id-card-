@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --workspace-font: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
   --bg-primary: #F5F6F7;
   --bg-secondary: #F0F2F4;
   --surface: #FFFFFF;
@@ -16,9 +17,16 @@
   --status-danger: #C44949;
 }
 
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
 @layer base {
   body {
-    font-family: 'Manrope', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: var(--workspace-font);
+    font-size: 15px;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
     background-color: var(--bg-primary);
     color: var(--text-main);
     -webkit-font-smoothing: antialiased;
@@ -142,4 +150,45 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+/* The workspace uses native, readable UI typography. ID card SVG templates
+   retain their own explicit typefaces and print sizing. */
+@media screen {
+  .workspace-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-width: 0;
+  }
+  .workspace-shell .print-main {
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .school-portal-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+  .workspace-toast {
+    left: 1rem;
+    right: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    max-width: 28rem;
+    margin-left: auto;
+    overflow-wrap: anywhere;
+  }
+  .school-portal-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+    font-size: max(1rem, 14px);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .school-portal-shell input::placeholder { color: #64748b; }
+  .school-portal-shell :is(button, input, select, textarea, a):focus-visible,
+  .workspace-shell :is(button, input, select, textarea, a):focus-visible {
+    outline: 2px solid #25845a;
+    outline-offset: 2px;
+  }
+  .school-portal-shell .ui-code { font-variant-numeric: tabular-nums; letter-spacing: .015em; overflow-wrap: anywhere; }
 }

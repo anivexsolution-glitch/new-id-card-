@@ -235,16 +235,16 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="attendance-roster space-y-4 min-w-0">
       {/* Filters & Finalize Action Bar */}
       <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="attendance-filters flex flex-wrap items-center gap-2.5">
           <input
             type="date"
             value={dateKey}
             onChange={(e) => setDateKey(e.target.value)}
             aria-label="Attendance date"
-            className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38] focus:outline-none focus:border-[#24364B]"
+            className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
           />
 
           <select
@@ -282,14 +282,15 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search name or roll..."
+              aria-label="Search name or roll"
               className="w-full h-9 pl-8 pr-3 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:bg-white focus:border-[#24364B]"
             />
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[11px] font-mono tabular-nums text-[#536477]">
-            P:{classSummary.present} · L:{classSummary.late} · A:{classSummary.absent} · LV:{classSummary.leave} · NM:{classSummary.notMarked}
+          <span className="text-[11px] tabular-nums text-[#536477]">
+            Present: {classSummary.present} · Late: {classSummary.late} · Absent: {classSummary.absent} · Leave: {classSummary.leave} · Not marked: {classSummary.notMarked}
           </span>
 
           {classFilter !== 'ALL' && activeClassSession?.status === 'finalized' ? (
@@ -326,7 +327,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
       {/* Roster Table */}
       <div className="bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[720px]">
+          <table className="attendance-roster-table w-full text-left border-collapse min-w-[720px]">
             <thead>
               <tr className="border-b border-[#E3E7EB] bg-[#F5F6F7] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#536477]">
                 <th className="py-2.5 px-4">Roll</th>
@@ -350,10 +351,10 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                   const busy = busyStudentId === student.id;
                   return (
                     <tr key={student.id} className="hover:bg-[#F5F6F7]/60 transition-colors">
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[#536477]">
+                      <td data-label="Roll" className="py-2.5 px-4 tabular-nums text-[#536477]">
                         {student.rollNo || '—'}
                       </td>
-                      <td className="py-2.5 px-4 font-semibold text-[#202B38]">
+                      <td data-label="Student" className="py-2.5 px-4 font-semibold text-[#202B38]">
                         {student.name}
                         {record?.isCorrected && (
                           <span className="ml-2 text-[10px] font-normal text-[#A77C50]">
@@ -361,17 +362,17 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-[#536477]">{classKey}</td>
-                      <td className={`py-2.5 px-4 font-semibold ${STATUS_TEXT_CLASS[displayStatus]}`}>
+                      <td data-label="Class" className="py-2.5 px-4 text-[#536477]">{classKey}</td>
+                      <td data-label="Status" className={`py-2.5 px-4 font-semibold ${STATUS_TEXT_CLASS[displayStatus]}`}>
                         {STATUS_LABELS[displayStatus]}
                       </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[#536477]">
+                      <td data-label="Time" className="py-2.5 px-4 tabular-nums text-[#536477]">
                         {record?.markedTimeLocal || '—'}
                       </td>
-                      <td className="py-2.5 px-4 text-[#75808C] uppercase text-[11px]">
+                      <td data-label="Source" className="py-2.5 px-4 text-[#75808C] uppercase text-[11px]">
                         {record ? record.source.replace(/_/g, ' ') : '—'}
                       </td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <td data-label="Actions" className="py-2.5 px-4 text-right whitespace-nowrap">
                         {isFinalized ? (
                           canCorrectFinalized(operatorRole) ? (
                             <button
@@ -399,7 +400,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                             </span>
                           )
                         ) : (
-                          <div className="inline-flex items-center gap-1">
+                          <div className="attendance-mark-actions inline-flex items-center gap-1">
                             {(['present', 'late', 'absent', 'leave'] as AttendanceStatus[]).map(
                               (st) => {
                                 const code =
@@ -418,6 +419,8 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                                     disabled={busy || !canMarkAttendance(operatorRole)}
                                     onClick={() => void handleQuickMark(student.id, st)}
                                     title={`Mark ${STATUS_LABELS[st]}`}
+                                    aria-label={`Mark ${STATUS_LABELS[st]}`}
+                                    aria-pressed={active}
                                     className={`h-7 min-w-[28px] px-2 text-[11px] font-bold rounded-md border transition-colors ${
                                       active
                                         ? st === 'present'
@@ -430,7 +433,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                                         : 'bg-white text-[#536477] border-[#E3E7EB] hover:bg-[#F5F6F7]'
                                     } disabled:opacity-45`}
                                   >
-                                    {code}
+                                    <span className="attendance-mark-code">{code}</span><span className="attendance-mark-label">{STATUS_LABELS[st]}</span>
                                   </button>
                                 );
                               }

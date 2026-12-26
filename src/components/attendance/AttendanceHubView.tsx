@@ -89,7 +89,7 @@ export const AttendanceHubView: React.FC<AttendanceHubViewProps> = ({
     'Administrator';
 
   return (
-    <div className="p-4 sm:p-6 lg:p-10 max-w-[1160px] mx-auto space-y-8">
+    <div className="attendance-hub min-w-0 w-full px-3 py-4 sm:p-6 lg:p-10 max-w-[1160px] mx-auto space-y-5 sm:space-y-8">
       {/* Minimal Header — No duplicate CTA clutter */}
       <header className="space-y-1">
         <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#75808C]">
@@ -99,7 +99,7 @@ export const AttendanceHubView: React.FC<AttendanceHubViewProps> = ({
           Choose a workspace, {greetingName}
         </h1>
         <p className="text-[13px] text-[#536477]">
-          ScholarCard Pro · <span className="font-mono tabular-nums">{todayKey}</span> ·{' '}
+          ScholarCard Pro · <span className="tabular-nums">{todayKey}</span> ·{' '}
           {dayStatus.isWorking ? 'Working day' : dayStatus.reason} ·{' '}
           <span className="capitalize">{operatorRole}</span>
         </p>
@@ -134,7 +134,7 @@ export const AttendanceHubView: React.FC<AttendanceHubViewProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#E3E7EB]">
-            <span className="text-xs font-mono tabular-nums text-[#75808C]">
+            <span className="text-xs tabular-nums text-[#75808C]">
               {metrics.generatedCards} / {metrics.totalStudents} cards ready
             </span>
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#24364B]">
@@ -171,7 +171,7 @@ export const AttendanceHubView: React.FC<AttendanceHubViewProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#E3E7EB]">
-            <span className="text-xs font-mono tabular-nums text-[#75808C]">
+            <span className="text-xs tabular-nums text-[#75808C]">
               {metrics.presentOrLateToday} marked today
             </span>
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#24364B]">
@@ -186,40 +186,40 @@ export const AttendanceHubView: React.FC<AttendanceHubViewProps> = ({
       <section aria-label="Today's quick summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] px-4 py-3.5">
           <p className="text-[11px] font-medium text-[#75808C]">Students</p>
-          <p className="text-xl font-bold text-[#202B38] font-mono tabular-nums mt-0.5">
+          <p className="text-xl font-bold text-[#202B38] tabular-nums mt-0.5">
             {metrics.totalStudents}
           </p>
-          <p className="text-[11px] text-[#75808C] font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] tabular-nums">
             {metrics.totalClasses} classes
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] px-4 py-3.5">
           <p className="text-[11px] font-medium text-[#75808C]">Present / Late Today</p>
-          <p className="text-xl font-bold text-[#25845A] font-mono tabular-nums mt-0.5">
+          <p className="text-xl font-bold text-[#25845A] tabular-nums mt-0.5">
             {metrics.presentOrLateToday}
           </p>
-          <p className="text-[11px] text-[#75808C] font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] tabular-nums">
             {metrics.presentToday} P · {metrics.lateToday} L
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] px-4 py-3.5">
           <p className="text-[11px] font-medium text-[#75808C]">Not Marked</p>
-          <p className="text-xl font-bold text-[#202B38] font-mono tabular-nums mt-0.5">
+          <p className="text-xl font-bold text-[#202B38] tabular-nums mt-0.5">
             {metrics.notMarkedToday}
           </p>
-          <p className="text-[11px] text-[#75808C] font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] tabular-nums">
             {metrics.finalizedToday}/{metrics.totalClasses} finalized
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] px-4 py-3.5">
           <p className="text-[11px] font-medium text-[#75808C]">QR Tokens Ready</p>
-          <p className="text-xl font-bold text-[#202B38] font-mono tabular-nums mt-0.5">
+          <p className="text-xl font-bold text-[#202B38] tabular-nums mt-0.5">
             {metrics.activeQrTokens}
           </p>
-          <p className="text-[11px] text-[#75808C] font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] tabular-nums">
             {metrics.missingPhotos} missing {metrics.missingPhotos === 1 ? 'photo' : 'photos'}
           </p>
         </div>

@@ -110,26 +110,26 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] flex flex-col justify-center items-center px-4 py-10">
-      <div className="w-full max-w-[540px]">
-        <div className="bg-white rounded-[12px] border border-[#E3E7EB] overflow-hidden">
+    <div className="school-portal-shell bg-[#F5F6F7] flex flex-col justify-start sm:justify-center items-center px-3.5 sm:px-4 sm:px-6 py-5 sm:py-10">
+      <div className="w-full max-w-[580px] min-w-0">
+        <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
           {mode === 'register' && (
             <>
-              <div className="px-6 py-5 border-b border-[#E3E7EB]">
+              <div className="px-4 sm:px-6 py-5 border-b border-[#E3E7EB]">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50]">
                   New School Onboarding
                 </p>
-                <h1 className="text-lg font-bold text-[#202B38] mt-0.5">
+                <h1 className="text-xl font-semibold text-[#202B38] mt-0.5">
                   Register Your School Workspace
                 </h1>
-                <p className="text-xs text-[#75808C] mt-1 leading-relaxed">
+                <p className="text-sm text-[#536477] mt-1 leading-relaxed">
                   Your account ({currentUser.email}) is verified. Submit your school details below.
                   New schools begin in <strong className="text-[#202B38]">Pending Approval</strong>{' '}
                   before student or attendance modules unlock.
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
                 {lookupWarning && !errorMsg && (
                   <div
                     role="alert"
@@ -153,7 +153,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                 <div>
                   <label
                     htmlFor="reg-school-name"
-                    className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                    className="block text-sm font-medium text-[#202B38] mb-1.5"
                   >
                     School Display Name *
                   </label>
@@ -164,7 +164,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                     value={schoolName}
                     onChange={(e) => setSchoolName(e.target.value)}
                     placeholder="e.g., Sunrise Academy"
-                    className="w-full h-10 px-3 text-sm rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                    className="w-full min-h-[46px] px-3 text-base rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                   />
                 </div>
 
@@ -172,7 +172,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                   <div>
                     <label
                       htmlFor="reg-school-code"
-                      className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                      className="block text-sm font-medium text-[#202B38] mb-1.5"
                     >
                       Unique School Code *
                     </label>
@@ -183,7 +183,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                       value={schoolCode}
                       onChange={(e) => setSchoolCode(e.target.value)}
                       placeholder="e.g., SUNRISE-01"
-                      className="w-full h-10 px-3 text-sm font-mono uppercase rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full min-h-[46px] px-3 text-base ui-code uppercase rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                     {normalizedCode && (
                       <p className="text-[11px] text-[#75808C] mt-1 font-mono">
@@ -194,7 +194,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                   <div>
                     <label
                       htmlFor="reg-city"
-                      className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                      className="block text-sm font-medium text-[#202B38] mb-1.5"
                     >
                       City / Location
                     </label>
@@ -204,7 +204,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder="e.g., Lucknow"
-                      className="w-full h-10 px-3 text-sm rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full min-h-[46px] px-3 text-base rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                   </div>
                 </div>
@@ -213,7 +213,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                   <div>
                     <label
                       htmlFor="reg-contact-email"
-                      className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                      className="block text-sm font-medium text-[#202B38] mb-1.5"
                     >
                       Official Contact Email *
                     </label>
@@ -224,13 +224,13 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                       value={contactEmail}
                       onChange={(e) => setContactEmail(e.target.value)}
                       placeholder="office@school.edu"
-                      className="w-full h-10 px-3 text-sm rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full min-h-[46px] px-3 text-base rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="reg-contact-phone"
-                      className="block text-xs font-semibold text-[#202B38] mb-1.5"
+                      className="block text-sm font-medium text-[#202B38] mb-1.5"
                     >
                       Contact Phone (Optional)
                     </label>
@@ -240,13 +240,13 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                       value={contactPhone}
                       onChange={(e) => setContactPhone(e.target.value)}
                       placeholder="+91 98XXXXXX00"
-                      className="w-full h-10 px-3 text-sm rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
+                      className="w-full min-h-[46px] px-3 text-base rounded-lg border border-[#E3E7EB] text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:border-[#24364B]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#202B38] mb-1.5">
+                  <label className="block text-sm font-medium text-[#202B38] mb-1.5">
                     School Logo (Optional, max 160 KB)
                   </label>
                   <div className="flex items-center gap-3">
@@ -287,7 +287,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="h-10 px-5 rounded-lg bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                    className="min-h-[46px] px-5 rounded-lg bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                   >
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>Submit for Approval</span>
@@ -307,7 +307,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
           )}
 
           {mode === 'pending_approval' && (
-            <div className="p-6 sm:p-8 space-y-5">
+            <div className="p-4 sm:p-8 space-y-5">
               <div className="w-11 h-11 rounded-[10px] bg-[#C18A38]/12 text-[#A77C50] flex items-center justify-center">
                 <Clock className="w-5 h-5" />
               </div>
@@ -315,7 +315,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50]">
                   Pending Approval
                 </p>
-                <h1 className="text-lg font-bold text-[#202B38] mt-0.5">
+                <h1 className="text-xl font-semibold text-[#202B38] mt-0.5">
                   {summary?.schoolName || 'School Registration'} is Under Review
                 </h1>
                 <p className="text-xs text-[#75808C] mt-1.5 leading-relaxed">
@@ -327,7 +327,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                 <div className="p-3.5 rounded-lg bg-[#F5F6F7] border border-[#E3E7EB] grid grid-cols-2 gap-3 text-xs">
                   <div>
                     <p className="text-[11px] text-[#75808C]">School Code</p>
-                    <p className="font-mono font-semibold text-[#202B38] mt-0.5">
+                    <p className="ui-code font-semibold text-[#202B38] mt-0.5">
                       {summary.schoolCode}
                     </p>
                   </div>
@@ -342,7 +342,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                   <button
                     type="button"
                     onClick={onRefreshStatus}
-                    className="h-10 px-4 rounded-lg bg-[#24364B] hover:bg-[#304A64] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-lg bg-[#24364B] hover:bg-[#304A64] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Refresh Approval Status</span>
@@ -361,7 +361,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
           )}
 
           {mode === 'suspended' && (
-            <div className="p-6 sm:p-8 space-y-5">
+            <div className="p-4 sm:p-8 space-y-5">
               <div className="w-11 h-11 rounded-[10px] bg-[#C44949]/12 text-[#C44949] flex items-center justify-center">
                 <ShieldAlert className="w-5 h-5" />
               </div>
@@ -369,7 +369,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#C44949]">
                   Workspace Suspended
                 </p>
-                <h1 className="text-lg font-bold text-[#202B38] mt-0.5">
+                <h1 className="text-xl font-semibold text-[#202B38] mt-0.5">
                   {summary?.schoolName || 'School Workspace'} Access Disabled
                 </h1>
                 <p className="text-xs text-[#75808C] mt-1.5 leading-relaxed">
@@ -386,7 +386,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="h-10 px-4 rounded-lg border border-[#E3E7EB] hover:bg-[#F5F6F7] text-[#C44949] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg border border-[#E3E7EB] hover:bg-[#F5F6F7] text-[#C44949] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign out</span>
@@ -396,7 +396,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
           )}
 
           {mode === 'super_admin_locked' && (
-            <div className="p-6 sm:p-8 space-y-4">
+            <div className="p-4 sm:p-8 space-y-4">
               <div className="w-10 h-10 rounded-lg bg-[#F5F6F7] border border-[#E3E7EB] text-[#536477] flex items-center justify-center">
                 <Lock className="w-4 h-4" />
               </div>

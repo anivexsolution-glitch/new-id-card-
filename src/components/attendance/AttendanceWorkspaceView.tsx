@@ -32,6 +32,7 @@ import { AttendanceRosterPanel } from './AttendanceRosterPanel';
 import { TeacherAssignmentsPanel } from './TeacherAssignmentsPanel';
 import { AttendanceReportsPanel } from './AttendanceReportsPanel';
 import { AttendanceSettingsPanel } from './AttendanceSettingsPanel';
+import './attendance-ui.css';
 
 export type AttendanceSection =
   | 'overview'
@@ -158,12 +159,12 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   }, [isTeacherPortal, classAssignments]);
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1360px] mx-auto space-y-5">
+    <div className="attendance-workspace min-w-0 w-full px-3 py-4 sm:p-6 max-w-[1360px] mx-auto space-y-4">
       {/* Header Strip */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E3E7EB] pb-4">
+      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-[#E3E7EB] pb-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50] flex items-center gap-1.5">
-            <CalendarCheck className="w-3.5 h-3.5" />
+          <p className="text-xs font-semibold text-[#536477] flex items-start gap-1.5 break-words">
+            <CalendarCheck aria-hidden="true" className="w-4 h-4 shrink-0" />
             <span>
               {isTeacherPortal ? 'Teacher Attendance Portal' : 'Student Attendance'} · {schoolName}
             </span>
@@ -181,31 +182,31 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
               ? 'Attendance Reports'
               : 'Attendance Settings'}
           </h1>
-          <p className="text-xs text-[#536477] mt-1 font-mono tabular-nums">
+          <p className="text-sm text-[#536477] mt-1 tabular-nums break-words">
             {todayKey} · {config.timezone} · {dayInfo.isWorking ? 'Working day' : dayInfo.reason}
             {isTeacherPortal && assignedLabel ? ` · Assigned: ${assignedLabel}` : ''}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums shrink-0">
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-xs tabular-nums lg:shrink-0 attendance-summary">
           <div>
-            <span className="text-[#75808C] mr-1">P</span>
+            <span className="text-[#75808C] mr-1">Present</span>
             <span className="font-bold text-[#25845A]">{todayStats.present}</span>
           </div>
           <div>
-            <span className="text-[#75808C] mr-1">L</span>
+            <span className="text-[#75808C] mr-1">Late</span>
             <span className="font-bold text-[#C18A38]">{todayStats.late}</span>
           </div>
           <div>
-            <span className="text-[#75808C] mr-1">A</span>
+            <span className="text-[#75808C] mr-1">Absent</span>
             <span className="font-bold text-[#C44949]">{todayStats.absent}</span>
           </div>
           <div>
-            <span className="text-[#75808C] mr-1">LV</span>
+            <span className="text-[#75808C] mr-1">Leave</span>
             <span className="font-bold text-[#536477]">{todayStats.leave}</span>
           </div>
           <div>
-            <span className="text-[#75808C] mr-1">NM</span>
+            <span className="text-[#75808C] mr-1">Not marked</span>
             <span className="font-bold text-[#202B38]">{todayStats.notMarked}</span>
           </div>
         </div>
@@ -214,7 +215,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
       {/* Section Tabs */}
       <nav
         aria-label="Attendance Module Tabs"
-        className="no-print flex items-center gap-1.5 overflow-x-auto pb-1"
+        className="no-print grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-stretch gap-2"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -224,13 +225,14 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
               key={tab.id}
               type="button"
               onClick={() => onSelectSection(tab.id)}
-              className={`inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              aria-current={active ? 'page' : undefined}
+              className={`inline-flex items-center justify-center lg:justify-start gap-2 min-h-11 px-2.5 py-2 text-sm font-semibold rounded-lg transition-colors text-center min-w-0 ${
                 active
                   ? 'bg-[#24364B] text-white'
                   : 'bg-white border border-[#E3E7EB] text-[#536477] hover:bg-[#F5F6F7] hover:text-[#202B38]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
               <span>{tab.label}</span>
             </button>
           );

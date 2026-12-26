@@ -259,7 +259,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="attendance-scanner min-w-0 space-y-4">
       {/* Scanner Context Bar */}
       <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4 text-xs text-[#536477]">
@@ -269,10 +269,10 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
               type="date"
               value={selectedDateKey}
               onChange={(e) => setSelectedDateKey(e.target.value)}
-              className="h-8 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38] focus:outline-none focus:border-[#24364B]"
+              className="h-8 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
             />
           </label>
-          <span className="font-mono tabular-nums">
+          <span className="tabular-nums">
             {config.timezone} · Entry {config.entryStartTime} · Late after {config.lateCutoffTime}
           </span>
           <span className={dayInfo.isWorking ? 'text-[#25845A] font-medium' : 'text-[#C18A38] font-medium'}>
@@ -295,10 +295,10 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Input Channels */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 min-w-0 space-y-4">
           {/* Device Camera Scanner */}
           <div className="bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#E3E7EB] flex items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-[#E3E7EB] flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#202B38]">Device Camera QR Scanner</h3>
                 <p className="text-[11px] text-[#75808C]">
@@ -334,7 +334,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                 </div>
               )}
 
-              <div className="relative bg-[#151E28] rounded-[10px] overflow-hidden aspect-video flex items-center justify-center">
+              <div className="relative bg-[#151E28] rounded-[10px] overflow-hidden aspect-square sm:aspect-video flex items-center justify-center">
                 {cameraActive ? (
                   <>
                     <video
@@ -344,7 +344,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                       className="w-full h-full object-cover"
                     />
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-44 h-44 sm:w-52 sm:h-52 border-2 border-white/80 rounded-xl" />
+                      <div className="w-[65%] max-w-52 aspect-square border-2 border-white/80 rounded-xl" />
                     </div>
                   </>
                 ) : (
@@ -431,7 +431,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
         </div>
 
         {/* Right: Immediate Verification Result + Recent Scans */}
-        <div className="lg:col-span-5 space-y-4">
+        <div className="lg:col-span-5 min-w-0 space-y-4">
           <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 min-h-[210px] flex flex-col justify-center">
             <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#75808C] mb-3">
               Latest Scan Verification · Operator Only
@@ -481,7 +481,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                       {lastResult.student.section ? ` - ${lastResult.student.section}` : ''} · Roll{' '}
                       {lastResult.student.rollNo || '—'}
                     </p>
-                    <p className="text-xs font-mono tabular-nums text-[#75808C] mt-1">
+                    <p className="text-xs tabular-nums text-[#75808C] mt-1">
                       <Clock className="w-3 h-3 inline mr-1 -mt-0.5" />
                       {lastResult.record.markedTimeLocal} ({lastResult.record.dateKey})
                     </p>
@@ -540,7 +540,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
               <h3 className="text-xs font-bold text-[#202B38]">
                 Recent QR Scans ({selectedDateKey})
               </h3>
-              <span className="text-[11px] font-mono tabular-nums text-[#75808C]">
+              <span className="text-[11px] tabular-nums text-[#75808C]">
                 {recentScans.length} shown
               </span>
             </div>
@@ -568,7 +568,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                         >
                           {rec.status}
                         </p>
-                        <p className="text-[11px] font-mono tabular-nums text-[#75808C]">
+                        <p className="text-[11px] tabular-nums text-[#75808C]">
                           {rec.markedTimeLocal}
                         </p>
                       </div>

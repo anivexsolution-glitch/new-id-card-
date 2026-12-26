@@ -383,7 +383,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
   }
 
   return (
-    <div className="space-y-5">
+    <div className="attendance-assignments min-w-0 space-y-4">
       {/* Conflict Reassignment Modal */}
       {conflictPrompt && (
         <div
@@ -434,7 +434,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
               Teachers read only their assigned class&apos;s minimal roster (name, roll no, class, card status, optional portrait) and existing opaque QR tokens. Guardian phone, parents&apos; names, address, DOB, ID Maker, and settings stay strictly admin-only.
             </p>
             {lastSyncInfo && (
-              <p className="text-[11px] font-mono tabular-nums text-[#25845A] mt-1">{lastSyncInfo}</p>
+              <p className="text-[11px] tabular-nums text-[#25845A] mt-1">{lastSyncInfo}</p>
             )}
           </div>
         </div>
@@ -493,7 +493,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
                       <p className="text-sm font-bold text-[#202B38] truncate">
                         {member.displayName}
                       </p>
-                      <p className="text-xs font-mono text-[#536477] truncate">
+                      <p className="text-xs text-[#536477] break-all">
                         {member.emailLower}
                       </p>
                       {(member.subject || member.schoolCodeLower || member.joinMethod) && (
@@ -847,7 +847,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
                   <tr key={a.classSlug} className="hover:bg-[#F5F6F7]/60">
                     <td className="py-2.5 px-4 font-semibold text-[#202B38] whitespace-nowrap">{a.classKey}</td>
                     <td className="py-2.5 px-3 text-[#202B38] whitespace-nowrap">{a.teacherName}</td>
-                    <td className="py-2.5 px-3 text-[#536477] font-mono text-[11px] whitespace-nowrap">{a.teacherEmailLower}</td>
+                    <td className="py-2.5 px-3 text-[#536477] text-xs whitespace-nowrap">{a.teacherEmailLower}</td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span
                         className={`text-[11px] font-semibold capitalize ${
@@ -910,8 +910,8 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
                   return (
                     <tr key={m.uid} className="hover:bg-[#F5F6F7]/60">
                       <td className="py-2.5 px-4 font-semibold text-[#202B38] whitespace-nowrap">{m.displayName}</td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-[#536477] whitespace-nowrap">{m.emailLower}</td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-[#202B38]">{classCount}</td>
+                      <td className="py-2.5 px-3 text-xs text-[#536477] whitespace-nowrap">{m.emailLower}</td>
+                      <td className="py-2.5 px-3 tabular-nums text-[#202B38]">{classCount}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span
                           className={`text-[11px] font-semibold capitalize ${

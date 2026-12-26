@@ -127,8 +127,8 @@ export const TeacherJoinCard: React.FC<TeacherJoinCardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] flex items-center justify-center p-4 sm:p-6">
-      <div className="bg-white border border-[#E3E7EB] rounded-[10px] max-w-md w-full p-6 space-y-5">
+    <div className="teacher-join min-h-screen min-h-[100dvh] bg-[#F5F6F7] flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-white border border-[#E3E7EB] rounded-[10px] max-w-md w-full min-w-0 p-4 sm:p-6 space-y-5">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-lg bg-[#24364B] text-white flex items-center justify-center shrink-0">
             {mode === 'revoked' ? (
@@ -163,7 +163,7 @@ export const TeacherJoinCard: React.FC<TeacherJoinCardProps> = ({
 
         <p className="text-xs text-[#536477] leading-relaxed">
           Signed in as{' '}
-          <span className="font-mono font-semibold text-[#202B38]">{currentUser.email}</span>.{' '}
+          <span className="font-semibold break-all text-[#202B38]">{currentUser.email}</span>.{' '}
           {mode === 'revoked'
             ? `Your teacher access${schoolName ? ` for ${schoolName}` : ''} has been revoked by the school administrator. No roster or attendance records are accessible.`
             : mode === 'rejected'

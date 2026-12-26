@@ -175,11 +175,11 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   const isMonthly = reportTab === 'monthly_student' || reportTab === 'monthly_class';
 
   return (
-    <div className="space-y-4">
+    <div className="attendance-reports min-w-0 space-y-4">
       {/* Sub-tabs & Export Bar */}
       <div className="no-print bg-white border border-[#E3E7EB] rounded-[12px] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 border-b sm:border-b-0 border-[#E3E7EB] pb-2 sm:pb-0">
+          <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-1 border-b sm:border-b-0 border-[#E3E7EB] pb-2 sm:pb-0">
             {(
               [
                 ['daily_class', 'Daily Class'],
@@ -192,6 +192,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                 key={id}
                 type="button"
                 onClick={() => setReportTab(id)}
+                aria-pressed={reportTab === id}
                 className={`h-8 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   reportTab === id
                     ? 'bg-[#24364B] text-white'
@@ -203,7 +204,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="attendance-report-exports grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={handleExportCsv}
@@ -223,14 +224,14 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#E3E7EB]">
+        <div className="attendance-filters flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#E3E7EB]">
           {isMonthly ? (
             <input
               type="month"
               value={yearMonth}
               onChange={(e) => setYearMonth(e.target.value)}
               aria-label="Report month"
-              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38] focus:outline-none focus:border-[#24364B]"
+              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
             />
           ) : (
             <input
@@ -238,7 +239,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
               value={dateKey}
               onChange={(e) => setDateKey(e.target.value)}
               aria-label="Report date"
-              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs font-mono text-[#202B38] focus:outline-none focus:border-[#24364B]"
+              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
             />
           )}
 
@@ -264,6 +265,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search student or roll..."
+                aria-label="Search student or roll"
                 className="w-full h-9 pl-8 pr-3 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:bg-white focus:border-[#24364B]"
               />
             </div>
@@ -285,7 +287,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                 ? 'Monthly Student Report'
                 : 'Monthly Class Summary'}
             </h3>
-            <p className="text-[11px] text-[#75808C] font-mono tabular-nums">
+            <p className="text-[11px] text-[#75808C] tabular-nums">
               Period: {isMonthly ? yearMonth : dateKey} · Timezone: {config.timezone} · Class:{' '}
               {classFilter}
             </p>
@@ -295,7 +297,8 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        <p className="attendance-scroll-hint no-print">Swipe horizontally to see all report columns.</p>
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Attendance report table">
           {reportTab === 'daily_class' && (
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
@@ -311,7 +314,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                   <th className="py-2.5 px-4 text-right">Session</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E3E7EB] text-xs font-mono tabular-nums">
+              <tbody className="divide-y divide-[#E3E7EB] text-xs tabular-nums">
                 {dailyClassRows.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-10 text-center text-[#75808C] font-sans">
@@ -364,7 +367,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                 ) : (
                   dailyStudentRows.map((r) => (
                     <tr key={r.studentId}>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[#536477]">
+                      <td className="py-2.5 px-4 tabular-nums text-[#536477]">
                         {r.rollNo || '—'}
                       </td>
                       <td className="py-2.5 px-4 font-semibold text-[#202B38]">{r.name}</td>
@@ -372,7 +375,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                       <td className="py-2.5 px-4 uppercase text-[11px] font-semibold text-[#202B38]">
                         {r.status.replace('_', ' ')}
                       </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-[#536477]">
+                      <td className="py-2.5 px-4 tabular-nums text-[#536477]">
                         {r.markedTimeLocal || '—'}
                       </td>
                       <td className="py-2.5 px-4 uppercase text-[11px] text-[#75808C]">
@@ -402,7 +405,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                   <th className="py-2.5 px-4 text-right">Rate</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E3E7EB] text-xs font-mono tabular-nums">
+              <tbody className="divide-y divide-[#E3E7EB] text-xs tabular-nums">
                 {monthlyStudentRows.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-10 text-center text-[#75808C] font-sans">
@@ -443,7 +446,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                   <th className="py-2.5 px-4 text-right">Avg Rate</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E3E7EB] text-xs font-mono tabular-nums">
+              <tbody className="divide-y divide-[#E3E7EB] text-xs tabular-nums">
                 {monthlyClassRows.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-10 text-center text-[#75808C] font-sans">

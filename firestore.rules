@@ -182,6 +182,25 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug)).data.status == 'active';
     }
 
+    // A transaction must be able to read a not-yet-created daily document.
+    // Permit missing reads only for the exact assigned class/student path; existing
+    // documents continue to require their authoritative stored owner and class.
+    function canReadMissingTeacherSession(ownerId, sessionId) {
+      return sessionId.matches('^ses_[0-9]{8}_[a-z0-9_]{1,48}$')
+        && isAssignedTeacherForClass(ownerId, sessionId.replace('^ses_[0-9]{8}_', ''));
+    }
+
+    function canReadMissingTeacherRecord(ownerId, recordId) {
+      let studentId = recordId.replace('^att_[0-9]{8}_', '');
+      let ref = /databases/$(database)/documents/users/$(ownerId)/teacherRoster/$(studentId);
+      return recordId.matches('^att_[0-9]{8}_[a-zA-Z0-9_-]{1,80}$')
+        && isActiveTeacher(ownerId)
+        && exists(ref)
+        && get(ref).data.ownerId == ownerId
+        && get(ref).data.studentId == studentId
+        && isAssignedTeacherForClass(ownerId, get(ref).data.classSlug);
+    }
+
     function isValidClassSlug(slug) {
       return slug is string && slug.size() >= 1 && slug.size() <= 64 && slug.matches('^[a-z0-9_\\-]+$');
     }
@@ -829,6 +848,7 @@ service cloud.firestore {
       match /attendanceSessions/{sessionId} {
         allow get: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance') && isValidId(sessionId) && (
           (isVerifiedOwner(userId) && (resource == null || (resource.data.ownerId == request.auth.uid && hasParentUser(userId))))
+          || (resource == null && canReadMissingTeacherSession(userId, sessionId))
           || (resource != null && resource.data.ownerId == userId && ('classSlug' in resource.data) && isAssignedTeacherForClass(userId, resource.data.classSlug))
         );
         allow list: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance') && (
@@ -914,6 +934,7 @@ service cloud.firestore {
       match /attendanceRecords/{recordId} {
         allow get: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance') && isValidId(recordId) && (
           (isVerifiedOwner(userId) && (resource == null || (resource.data.ownerId == request.auth.uid && hasParentUser(userId))))
+          || (resource == null && canReadMissingTeacherRecord(userId, recordId))
           || (resource != null && resource.data.ownerId == userId && ('classSlug' in resource.data) && isAssignedTeacherForClass(userId, resource.data.classSlug))
         );
         allow list: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance') && (

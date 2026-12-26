@@ -92,52 +92,52 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
     .join(', ');
 
   return (
-    <div className="space-y-5">
+    <div className="attendance-overview min-w-0 space-y-4">
       {/* KPI Row — Single-layer hairline cards, zero pulsing/decorative clutter */}
-      <section aria-label="Today's attendance summary" className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <section aria-label="Today's attendance summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
           <p className="text-xs font-medium text-[#75808C]">Present</p>
-          <p className="text-2xl font-bold text-[#25845A] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#25845A] tabular-nums mt-1">
             {totals.present}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
             {totals.attendanceRate}% incl. late
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
           <p className="text-xs font-medium text-[#75808C]">Late</p>
-          <p className="text-2xl font-bold text-[#C18A38] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#C18A38] tabular-nums mt-1">
             {totals.late}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
             After {config.lateCutoffTime}
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
           <p className="text-xs font-medium text-[#75808C]">Absent</p>
-          <p className="text-2xl font-bold text-[#C44949] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#C44949] tabular-nums mt-1">
             {totals.absent}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
             {totals.leave} on leave
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
           <p className="text-xs font-medium text-[#75808C]">Not Marked</p>
-          <p className="text-2xl font-bold text-[#202B38] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#202B38] tabular-nums mt-1">
             {totals.notMarked}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 font-mono tabular-nums">
+          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
             of {totals.totalStudents} students
           </p>
         </div>
 
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 col-span-2 lg:col-span-1">
           <p className="text-xs font-medium text-[#75808C]">Classes Locked</p>
-          <p className="text-2xl font-bold text-[#202B38] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#202B38] tabular-nums mt-1">
             {totals.finalized}
             <span className="text-sm font-normal text-[#75808C]"> / {classRows.length}</span>
           </p>
@@ -215,7 +215,7 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
           <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 flex items-center gap-3 min-h-[68px]">
             <Clock className="w-5 h-5 text-[#75808C] shrink-0" />
             <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[#202B38] font-mono tabular-nums truncate">
+              <p className="text-[13px] font-semibold text-[#202B38] tabular-nums truncate">
                 {config.entryStartTime} – {config.lateCutoffTime}
               </p>
               <p className="text-[11px] text-[#75808C] truncate">{workingDayText || 'Mon–Sat'}</p>
@@ -232,7 +232,7 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
               {isTeacherPortal ? 'Assigned Class Readiness' : 'Class-wise Readiness'}
             </h2>
             <p className="text-[11px] text-[#75808C]">
-              {schoolName} · <span className="font-mono tabular-nums">{todayKey}</span> ·{' '}
+              {schoolName} · <span className="tabular-nums">{todayKey}</span> ·{' '}
               {config.timezone}
             </p>
           </div>
@@ -301,25 +301,25 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
                           )}
                         </td>
                       )}
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#202B38]">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#202B38]">
                         {row.totalStudents}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#25845A] font-medium">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#25845A] font-medium">
                         {row.present}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#C18A38] font-medium">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#C18A38] font-medium">
                         {row.late}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#C44949] font-medium">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#C44949] font-medium">
                         {row.absent}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#536477]">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#536477]">
                         {row.leave}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#75808C]">
+                      <td className="py-2.5 px-3 text-right tabular-nums text-[#75808C]">
                         {row.notMarked}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#202B38]">
+                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#202B38]">
                         {row.attendanceRatePct}%
                       </td>
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">

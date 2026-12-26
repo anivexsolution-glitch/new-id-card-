@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ActiveNavTab, AuthenticatedUser, SchoolSettings } from '../../types';
 import {
   LayoutDashboard,
@@ -60,6 +60,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectAttendanceSection,
   onSwitchModule,
 }) => {
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onCloseMobile(); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isMobileOpen, onCloseMobile]);
   const isTeacher = accessMode === 'teacher';
   const isAttendanceModule = accessMode === 'attendance';
   const navItems: {
@@ -108,11 +114,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const renderSidebarBody = (collapsed: boolean) => (
-    <div className="flex flex-col h-full justify-between bg-white border-r border-[#E3E7EB] select-none">
+    <div className="flex flex-col h-full min-h-0 overflow-y-auto bg-white border-r border-[#E3E7EB] select-none">
       {/* Top Brand Lockup */}
-      <div>
+      <div className="flex-1 min-h-0">
         <div
-          className={`h-16 border-b border-[#E3E7EB] flex items-center ${
+          className={`min-h-[64px] border-b border-[#E3E7EB] flex items-center ${
             collapsed ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
@@ -131,10 +137,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <span className="text-sm font-extrabold tracking-tight text-[#202B38] block truncate">
+                <span className="text-[15px] font-semibold tracking-normal text-[#202B38] block truncate">
                   ScholarCard Pro
                 </span>
-                <span className="text-[11px] text-[#75808C] block truncate">
+                <span className="text-xs text-[#536477] block truncate">
                   {schoolSettings.schoolName}
                 </span>
               </div>
@@ -159,7 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="lg:hidden p-1.5 rounded-lg text-[#75808C] hover:text-[#202B38] hover:bg-[#F0F2F4]"
+            className="lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#75808C] hover:text-[#202B38] hover:bg-[#F0F2F4]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -203,7 +209,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                     className={`w-full flex items-center ${
                       collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                    } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    } min-h-[44px] py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                       isActive
                         ? 'bg-[#24364B] text-white font-semibold'
                         : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
@@ -241,7 +247,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                     className={`w-full flex items-center ${
                       collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                    } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    } min-h-[44px] py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                       isActive
                         ? 'bg-[#25845A] text-white font-semibold'
                         : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
@@ -276,7 +282,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                     className={`w-full flex items-center ${
                       collapsed ? 'justify-center px-2' : 'justify-between px-3'
-                    } py-2.5 text-[13px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    } min-h-[44px] py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                       isActive
                         ? 'bg-[#24364B] text-white font-semibold'
                         : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
@@ -308,7 +314,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Bottom Utility Section: Switch Module + Help & Support + User Profile */}
-      <div className="p-2.5 border-t border-[#E3E7EB] space-y-1.5">
+      <div className="shrink-0 p-2.5 border-t border-[#E3E7EB] space-y-1.5">
         {!isTeacher && onSwitchModule && (
           <button
             type="button"
@@ -319,7 +325,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title={collapsed ? 'Switch Module' : undefined}
             className={`w-full flex items-center ${
               collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } py-2 text-[13px] font-semibold text-[#24364B] bg-[#F5F6F7] hover:bg-[#E8ECF0] border border-[#E3E7EB] rounded-lg transition-colors whitespace-nowrap cursor-pointer`}
+            } min-h-[44px] py-2 text-sm font-semibold text-[#24364B] bg-[#F5F6F7] hover:bg-[#E8ECF0] border border-[#E3E7EB] rounded-lg transition-colors whitespace-nowrap cursor-pointer`}
           >
             <LayoutGrid className="w-4 h-4 shrink-0 hidden" />
             <ArrowLeftRight className="w-4 h-4 shrink-0 text-[#24364B]" />
@@ -335,7 +341,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title={collapsed ? 'Help & Support' : undefined}
           className={`w-full flex items-center ${
             collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-          } py-2 text-[13px] font-medium text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] rounded-lg transition-colors whitespace-nowrap`}
+          } min-h-[44px] py-2 text-sm font-medium text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] rounded-lg transition-colors whitespace-nowrap`}
         >
           <HelpCircle className="w-[18px] h-[18px] shrink-0 text-[#75808C]" />
           {!collapsed && <span>Help & Support</span>}
@@ -382,7 +388,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {!collapsed && (
-          <div className="px-2 pt-1 flex items-center justify-between text-[10px] text-[#75808C]">
+          <div className="px-2 pt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-[#536477]">
             <span className="truncate font-medium">Anivex Solution</span>
             <a
               href="https://anivexsolution.in"
@@ -402,7 +408,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`no-print hidden lg:block shrink-0 h-screen sticky top-0 z-30 transition-all duration-200 ${
+        className={`no-print hidden lg:block shrink-0 h-full sticky top-0 z-30 transition-all duration-200 ${
           isCollapsed ? 'w-[68px]' : 'w-[244px]'
         }`}
       >
@@ -422,7 +428,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-64 max-w-[80vw] h-full z-10 shadow-xl">
+          <aside className="relative w-[296px] max-w-[88vw] h-full z-10 shadow-xl">
             {renderSidebarBody(false)}
           </aside>
         </div>

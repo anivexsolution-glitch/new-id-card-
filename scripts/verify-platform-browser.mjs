@@ -1,6 +1,8 @@
 /** Synthetic Chromium E2E. Refuse any non-loopback Firebase or application endpoint. */
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import QRCode from 'qrcode';
 import { join } from 'node:path';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -12,6 +14,16 @@ const app=initializeApp({projectId:'demo-scholarcardpro'});const auth=getAuth(ap
 const base='http://127.0.0.1:4173';const password='Test-Only-Password-2026';
 const vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4173','--strictPort'],{env:{...process.env,VITE_LOCAL_EMULATOR:'1'},stdio:'inherit'});
 let browser;let checks=0;
+// Virtual camera fixture: a QR pattern rendered into a single looping YUV frame.
+// No webcam, production student data, or external network is involved.
+const fakeCamDir=mkdtempSync(join(tmpdir(),'scholarcard-qr-'));
+const fakeCamFile=join(fakeCamDir,'invalid-demo.y4m');
+const qr=QRCode.create('invalid-demo-token');const width=640,height=480;
+const luminance=Buffer.alloc(width*height,235);const chroma=Buffer.alloc(width*height/2,128);
+const size=qr.modules.size, scale=10, left=Math.floor((width-size*scale)/2), top=Math.floor((height-size*scale)/2);
+for(let row=0;row<size;row++)for(let col=0;col<size;col++)if(qr.modules.get(row,col))for(let y=0;y<scale;y++)luminance.fill(16,(top+row*scale+y)*width+left+col*scale,(top+row*scale+y)*width+left+(col+1)*scale);
+writeFileSync(fakeCamFile,Buffer.concat([Buffer.from('YUV4MPEG2 W640 H480 F30:1 Ip A1:1 C420jpeg\nFRAME\n'),luminance,chroma]));
+
 const check=(label)=>{checks++;console.log('E2E PASS',label)};
 const seed=async(uid,verified=true,claim=false)=>{const email=`${uid}@qa.example`;await auth.createUser({uid,email,password,emailVerified:verified,displayName:uid});if(claim)await auth.setCustomUserClaims(uid,{superAdmin:true});return email;};
 const wait=async(locator)=>locator.waitFor({state:'visible',timeout:20000});
@@ -29,7 +41,7 @@ const signIn=async(p,email,teacher=false)=>{await p.goto(base);if(teacher)await 
 const register=async(p,name,code)=>{await wait(p.getByRole('heading',{name:'Register Your School Workspace'}));await p.locator('#reg-school-name').fill(name);await p.locator('#reg-school-code').fill(code);await p.getByRole('button',{name:'Submit for Approval'}).click();await wait(p.getByRole('button',{name:'Refresh Approval Status'}));};
 try {
  for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break}catch{}if(i===59)throw Error('Local Vite did not start');await new Promise(r=>setTimeout(r,500));}
- browser=await chromium.launch({headless:true,...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}),args:['--no-sandbox']});
+ browser=await chromium.launch({headless:true,...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}),args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-video-capture='+fakeCamFile]});
  const schoolA=await seed('qa_school_a',false),schoolB=await seed('qa_school_b'),ops=await seed('qa_platform',true,true),teacher=await seed('qa_teacher');
  const a=await newPage(),b=await newPage(),p=await newPage({width:1280,height:850});
  await a.goto(base);await wait(a.getByRole('radio',{name:'School Admin Login',exact:true}));
@@ -79,20 +91,38 @@ try {
  check('Teacher overview, scanner, register and reports responsive at five widths; admin tools remain hidden');
  await t.setViewportSize({width:390,height:844});
  await teacherNav.getByRole('button',{name:'QR Scanner',exact:true}).click();
- await t.getByRole('textbox',{name:'Manual QR payload'}).fill('invalid-demo-token');
- await t.getByRole('button',{name:'Verify',exact:true}).click();
- await wait(t.getByText(/Invalid|unrecognized|INVALID_PAYLOAD|INVALID_FORMAT|Rejected/i).last());
+ assert.equal(await t.getByRole('textbox',{name:'Manual QR payload'}).count(),0);
+ assert.equal(await t.getByRole('textbox',{name:'USB keyboard-wedge QR input'}).count(),0);
+ assert.equal(await t.locator('input[type=file]').count(),0);
+ assert.equal(await t.getByText(/Allow scan on holiday/).count(),0);
+ assert.equal(await t.locator('input[type=date]').first().getAttribute('readonly'),'');
  await capture(t,'03-teacher-scanner-mobile');
- check('Invalid QR rejected through teacher mobile scanner');
+ await t.getByRole('button',{name:'Start Camera',exact:true}).click();
+ await wait(t.getByText(/Invalid|unrecognized|INVALID_PAYLOAD|INVALID_FORMAT|Rejected/i).last());
+ await t.getByRole('button',{name:'Stop Camera',exact:true}).click();
+ check('Teacher scanner is camera-only and rejects invalid QR through virtual camera');
  await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(t.getByText('Synthetic Student',{exact:true}).first());
+ // A record in another same-school class must remain invisible to this teacher.
+ await db.doc('users/qa_school_a/teacherRoster/qa_other_class').set({...projection,id:'qa_other_class',studentId:'qa_other_class',name:'Other Class Student',classKey:'9 - B',classSlug:'9_b',className:'9',section:'B'});
  await t.getByLabel('Attendance date').fill('2026-12-23');
- for(const status of ['Present','Late','Absent','Leave']){const button=t.getByRole('button',{name:'Mark '+status,exact:true});await wait(button);const box=await button.boundingBox();assert.ok(box&&box.height>=40&&box.x>=0&&box.x+box.width<=390+1,'attendance mark control clipped: '+status);}
- await t.getByRole('button',{name:'Mark Present',exact:true}).click();
+ for(const status of ['Present','Late','Absent','Leave'])assert.equal(await t.getByRole('button',{name:'Mark '+status,exact:true}).count(),0);
+ assert.equal(await t.getByRole('button',{name:'Finalize Class',exact:true}).count(),0);
+ assert.equal(await t.getByRole('button',{name:'Audited Edit',exact:true}).count(),0);
+ assert.equal(await t.getByText('Other Class Student',{exact:true}).count(),0);
+ assert.equal(await t.getByRole('option',{name:'9 - B',exact:true}).count(),0);
+ await capture(t,'04-teacher-roster-mobile');check('Teacher roster shows only assigned students and has no manual, finalization or edit controls');
+ // School admin retains manual attendance and finalization controls.
+ await a.setViewportSize({width:390,height:844});
+ await a.getByRole('navigation',{name:'Attendance Module Tabs'}).getByRole('button',{name:'Class Register',exact:true}).click();
+ await wait(a.getByText('Synthetic Student',{exact:true}).first());
+ await a.getByLabel('Attendance date').fill('2026-12-23');
+ await wait(a.getByRole('button',{name:'Mark Present',exact:true}).first());
+ await a.getByRole('button',{name:'Mark Present',exact:true}).first().click();
  let marked=false;
  for(let n=0;n<40;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();marked=records.docs.some(x=>x.data().studentId==='qa_student'&&x.data().status==='present'&&x.data().dateKey==='2026-12-23');if(marked)break;await new Promise(r=>setTimeout(r,300));}
- assert.ok(marked,'manual attendance did not persist in emulator');
- await capture(t,'04-teacher-roster-mobile');check('Teacher mobile Present button persists only the assigned sample student record');
+ assert.ok(marked,'admin manual attendance did not persist in emulator');
+ check('School admin still has manual attendance controls');
  await teacherNav.getByRole('button',{name:'Reports & CSV',exact:true}).click();
  await t.getByRole('button',{name:'Daily Student',exact:true}).click();
  const [csv]=await Promise.all([t.waitForEvent('download'),t.getByRole('button',{name:'Export CSV',exact:true}).click()]);
@@ -101,4 +131,4 @@ try {
 
  const row=p.getByRole('row').filter({hasText:'QA School Alpha'});await row.getByRole('button',{name:'Suspend',exact:true}).click();await p.getByRole('button',{name:'Confirm Update'}).click();await wait(a.getByRole('heading',{name:'QA School Alpha Access Disabled'}));check('School suspension updates active session without another login');
  console.log(`${checks} Chromium end-to-end scenario groups passed.`);
-}finally{if(browser)await browser.close();vite.kill();await deleteApp(app)}
+}finally{if(browser)await browser.close();vite.kill();await deleteApp(app);unlinkSync(fakeCamFile);rmdirSync(fakeCamDir)}

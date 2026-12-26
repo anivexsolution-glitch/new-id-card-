@@ -1,3 +1,4 @@
+import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useMemo, useState } from 'react';
 import { Download, Printer, Search } from 'lucide-react';
 import type { Student } from '../../types';
@@ -204,7 +205,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
             ))}
           </div>
 
-          <div className="attendance-report-exports grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2 min-w-0">
+          {!TEACHER_ANDROID && <div className="attendance-report-exports grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={handleExportCsv}
@@ -221,7 +222,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
               <Printer className="w-3.5 h-3.5" />
               <span>Print Report</span>
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="attendance-filters flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#E3E7EB]">

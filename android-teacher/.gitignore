@@ -1,0 +1,7 @@
+build-*/
+out/
+*.apk
+*.p12
+*.jks
+*.keystore
+*.dpapi

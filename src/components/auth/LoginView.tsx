@@ -41,6 +41,7 @@ export type { LoginIntent };
 
 interface LoginViewProps {
   schoolSettings: SchoolSettings;
+  teacherOnly?: boolean;
   pendingVerificationUser?: AuthenticatedUser | null;
   onCheckVerification?: () => Promise<boolean>;
   loginIntent?: LoginIntent;
@@ -87,6 +88,7 @@ function mapFirebaseAuthError(err: any): string {
 
 export const LoginView: React.FC<LoginViewProps> = ({
   schoolSettings,
+  teacherOnly = false,
   pendingVerificationUser,
   onCheckVerification,
   loginIntent: controlledIntent,
@@ -98,7 +100,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [localIntent, setLocalIntent] = useState<LoginIntent>(
     hasInviteCode ? 'teacher' : 'admin'
   );
-  const selectedIntent: LoginIntent = controlledIntent ?? localIntent;
+  const selectedIntent: LoginIntent = teacherOnly ? 'teacher' : (controlledIntent ?? localIntent);
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
 
   // Shared credentials
@@ -137,6 +139,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   }, [resendCooldown]);
 
   const selectIntent = (intent: LoginIntent) => {
+    if (teacherOnly) return;
     setLocalIntent(intent);
     onSelectLoginIntent?.(intent);
     setErrorMsg('');
@@ -333,7 +336,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         {/* Brand Header */}
         <div className="flex items-center gap-3 mb-5">
           <div className="w-12 h-12 rounded-xl bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
-            {schoolSettings.logoUrl ? (
+            {!teacherOnly && schoolSettings.logoUrl ? (
               <img
                 src={schoolSettings.logoUrl}
                 alt={schoolSettings.schoolName}
@@ -349,7 +352,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               ScholarCard Pro
             </h1>
             <p className="text-xs text-[#536477] leading-snug">
-              School Identity, ID Cards &amp; Attendance
+              {teacherOnly ? 'Teacher Attendance' : 'School Identity, ID Cards & Attendance'}
             </p>
           </div>
         </div>
@@ -439,7 +442,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         ) : (
           <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
             {/* Compact Flat Segmented Selector: School Admin Login vs Teacher Login */}
-            <div className="px-4 sm:px-5 pt-5">
+            {!teacherOnly && <div className="px-4 sm:px-5 pt-5">
               <div
                 role="radiogroup"
                 aria-label="Account type"
@@ -472,7 +475,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   Teacher Login
                 </button>
               </div>
-            </div>
+            </div>}
 
             {/* Sign In / Create Account Tabs */}
             <div className="grid grid-cols-2 border-b border-[#E3E7EB] mt-4">
@@ -795,7 +798,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </button>
               </form>
 
-              {/* Divider */}
+              {/* Native teacher edition uses email/password, not unsupported OAuth in embedded browser. */}
+              {!teacherOnly && <>
               <div className="relative flex items-center py-0.5">
                 <div className="flex-grow border-t border-[#E3E7EB]" />
                 <span className="shrink-0 mx-3 text-[10px] font-medium text-[#75808C] uppercase tracking-wider">
@@ -840,6 +844,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </>
                 )}
               </button>
+              </>}
+              {teacherOnly && <p className="text-xs text-[#536477]">Use your verified teacher email and password. If you previously signed in with Google, use Forgot Password to set up password sign-in for the same account.</p>}
 
               <div className="pt-2 border-t border-[#E3E7EB] space-y-1.5 text-[11px] text-[#536477]">
                 <div className="flex items-start gap-2">

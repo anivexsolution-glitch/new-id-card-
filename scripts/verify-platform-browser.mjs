@@ -11,8 +11,9 @@ import {getAuth} from 'firebase-admin/auth';
 import {getFirestore} from 'firebase-admin/firestore';
 if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Local demo emulators required; refusing to run.');
 const app=initializeApp({projectId:'demo-scholarcardpro'});const auth=getAuth(app);const db=getFirestore(app);
-const base='http://127.0.0.1:4173';const password='Test-Only-Password-2026';
-const vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4173','--strictPort'],{env:{...process.env,VITE_LOCAL_EMULATOR:'1'},stdio:'inherit'});
+const base='http://127.0.0.1:4173';const androidMode=process.env.QA_TEACHER_ANDROID==='1';const teacherBase=androidMode?'http://127.0.0.1:4174':base;const reportNavLabel=androidMode?'Reports':'Reports & CSV';const password='Test-Only-Password-2026';
+const vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4173','--strictPort'],{env:{...process.env,VITE_LOCAL_EMULATOR:'1',VITE_TEACHER_ANDROID:'0'},stdio:'inherit'});
+const teacherVite=androidMode?spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4174','--strictPort','--force'],{env:{...process.env,VITE_LOCAL_EMULATOR:'1',VITE_TEACHER_ANDROID:'1'},stdio:'inherit'}):null;
 let browser;let checks=0;
 // Virtual camera fixture: a QR pattern rendered into a single looping YUV frame.
 // No webcam, production student data, or external network is involved.
@@ -37,10 +38,11 @@ const assertMobileWidth=async(page,label)=>{
   for(const m of sizes.main)assert.ok(m.scroll<=m.client+2,label+' workspace overflow '+JSON.stringify(sizes));
 };
 const capture=async(page,name)=>{if(screenshotDir)await page.screenshot({path:join(screenshotDir,name+'.png'),fullPage:false});};
-const signIn=async(p,email,teacher=false)=>{await p.goto(base);if(teacher)await p.getByRole('radio',{name:'Teacher Login',exact:true}).click();await p.locator('#auth-email').fill(email);await p.locator('#auth-password').fill(password);await p.getByRole('button',{name:teacher?'Sign In as Teacher':'Sign In as School Admin',exact:true}).click();};
+const signIn=async(p,email,teacher=false)=>{await p.goto(teacher?teacherBase:base);if(teacher&&androidMode){await wait(p.getByRole('heading',{name:'Teacher Sign In',exact:true}));assert.equal(await p.getByRole('radio',{name:'School Admin Login'}).count(),0);assert.equal(await p.getByRole('button',{name:'Google',exact:true}).count(),0);}else if(teacher)await p.getByRole('radio',{name:'Teacher Login',exact:true}).click();await p.locator('#auth-email').fill(email);await p.locator('#auth-password').fill(password);await p.getByRole('button',{name:teacher?'Sign In as Teacher':'Sign In as School Admin',exact:true}).click();};
 const register=async(p,name,code)=>{await wait(p.getByRole('heading',{name:'Register Your School Workspace'}));await p.locator('#reg-school-name').fill(name);await p.locator('#reg-school-code').fill(code);await p.getByRole('button',{name:'Submit for Approval'}).click();await wait(p.getByRole('button',{name:'Refresh Approval Status'}));};
 try {
  for(let i=0;i<60;i++){try{if((await fetch(base)).ok)break}catch{}if(i===59)throw Error('Local Vite did not start');await new Promise(r=>setTimeout(r,500));}
+ if(androidMode){for(let i=0;i<40;i++){try{if((await fetch(teacherBase)).ok)break}catch{}if(i===39)throw Error('Android-mode Vite did not start');await new Promise(r=>setTimeout(r,500));}}
  browser=await chromium.launch({headless:true,...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}),args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-video-capture='+fakeCamFile]});
  const schoolA=await seed('qa_school_a',false),schoolB=await seed('qa_school_b'),ops=await seed('qa_platform',true,true),teacher=await seed('qa_teacher');
  const a=await newPage(),b=await newPage(),p=await newPage({width:1280,height:850});
@@ -64,6 +66,15 @@ try {
  await a.setViewportSize({width:1280,height:850});await a.getByRole('button',{name:/The ID Maker/}).click();await wait(a.getByText('Dashboard',{exact:true}).first());
  for(let n=0;n<30;n++){if((await db.doc('users/qa_school_a/settings/school').get()).exists)break;await new Promise(r=>setTimeout(r,300));}const settings=(await db.doc('users/qa_school_a/settings/school').get()).data();assert.equal(settings.schoolName,'QA School Alpha');assert.equal((await db.collection('users/qa_school_a/students').get()).size,0);check('New school initializes its own branding and empty student roster');
  await b.goto(`${base}/platform-admin`);await wait(b.getByRole('heading',{name:'Access Denied'}));check('Ordinary school admin denied direct platform route');
+ if(androidMode){
+   const unverified=await seed('qa_android_unverified',false);const u=await newPage();
+   await signIn(u,unverified,true);await wait(u.getByRole('heading',{name:'Verify Your Email Address'}));assert.equal(await u.getByRole('navigation',{name:'Attendance Module Tabs'}).count(),0);
+   check('Android teacher login blocks unverified account');
+   const adminOnTeacher=await newPage();await signIn(adminOnTeacher,schoolA,true);
+   await wait(adminOnTeacher.getByText('Request Teacher Access',{exact:true}));assert.equal(await adminOnTeacher.getByRole('heading',{name:'The ID Maker'}).count(),0);
+   await adminOnTeacher.goto(teacherBase+'/platform-admin');await wait(adminOnTeacher.getByText('Request Teacher Access',{exact:true}));assert.equal(await adminOnTeacher.locator('#pa-email').count(),0);
+   check('Android teacher app blocks school-admin workspace and platform-admin deep link');
+ }
  const t=await newPage({width:1280,height:850});await signIn(t,teacher,true);await t.locator('#teacher-join-school-code').fill('QA-101');await t.locator('#teacher-join-fullname').fill('Synthetic Teacher');await t.locator('#teacher-join-subject').fill('Math');await t.getByRole('button',{name:'Request to Join School'}).click();await wait(t.getByRole('button',{name:'Refresh Status'}));let member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();assert.equal(member.status,'pending');assert.equal((await db.doc('users/qa_school_b/teacherMemberships/qa_teacher').get()).exists,false);check('Teacher joins correct school and remains pending');
  // Synthetic class fixture, not sourced from any actual student record.
  const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',attendanceToken:testToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
@@ -75,7 +86,7 @@ try {
  await a.setViewportSize({width:390,height:844});await assertMobileWidth(a,'school teacher assignment 390');await capture(a,'06-school-teacher-admin-mobile');
  // Check all teacher screens on a narrow portrait viewport as well as tablet.
  const teacherNav=t.getByRole('navigation',{name:'Attendance Module Tabs'});
- const teacherSections=[['Overview','Attendance Overview'],['QR Scanner','QR Gate Scanner'],['Class Register','Class / Section Register'],['Reports & CSV','Attendance Reports']];
+ const teacherSections=[['Overview','Attendance Overview'],['QR Scanner','QR Gate Scanner'],['Class Register','Class / Section Register'],[reportNavLabel,'Attendance Reports']];
  for(const width of [320,360,390,430,768]){
   await t.setViewportSize({width,height:844});
   for(const [label,heading] of teacherSections){
@@ -130,12 +141,18 @@ try {
  for(let n=0;n<40;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();marked=records.docs.some(x=>x.data().studentId==='qa_student'&&x.data().status==='present'&&x.data().dateKey==='2026-12-23');if(marked)break;await new Promise(r=>setTimeout(r,300));}
  assert.ok(marked,'admin manual attendance did not persist in emulator');
  check('School admin still has manual attendance controls');
- await teacherNav.getByRole('button',{name:'Reports & CSV',exact:true}).click();
+ await teacherNav.getByRole('button',{name:reportNavLabel,exact:true}).click();
  await t.getByRole('button',{name:'Daily Student',exact:true}).click();
- const [csv]=await Promise.all([t.waitForEvent('download'),t.getByRole('button',{name:'Export CSV',exact:true}).click()]);
- assert.match(csv.suggestedFilename(),/attendance_daily_students/);
- await capture(t,'05-teacher-reports-mobile');check('Teacher report exports downloadable CSV');
+ if(androidMode){
+   assert.equal(await t.getByRole('button',{name:'Export CSV',exact:true}).count(),0);
+   assert.equal(await t.getByRole('button',{name:'Print Report',exact:true}).count(),0);
+   check('Android teacher reports are visible but CSV and print PII exports are absent');
+ }else{
+   const [csv]=await Promise.all([t.waitForEvent('download'),t.getByRole('button',{name:'Export CSV',exact:true}).click()]);
+   assert.match(csv.suggestedFilename(),/attendance_daily_students/);
+ }
+ await capture(t,'05-teacher-reports-mobile');check(androidMode?'Teacher report read-only Android view rendered':'Teacher report exports downloadable CSV');
 
  const row=p.getByRole('row').filter({hasText:'QA School Alpha'});await row.getByRole('button',{name:'Suspend',exact:true}).click();await p.getByRole('button',{name:'Confirm Update'}).click();await wait(a.getByRole('heading',{name:'QA School Alpha Access Disabled'}));check('School suspension updates active session without another login');
  console.log(`${checks} Chromium end-to-end scenario groups passed.`);
-}finally{if(browser)await browser.close();vite.kill();await deleteApp(app);unlinkSync(fakeCamFile);rmdirSync(fakeCamDir)}
+}finally{if(browser)await browser.close();vite.kill();if(teacherVite)teacherVite.kill();await deleteApp(app);unlinkSync(fakeCamFile);rmdirSync(fakeCamDir)}

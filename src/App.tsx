@@ -1,3 +1,4 @@
+import { TEACHER_ANDROID } from './teacherAndroid';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -228,12 +229,12 @@ export default function App() {
   const [sessionInvites, setSessionInvites] = useState<TeacherInvite[]>([]);
   // Signed-out login intent (NOT authorization — server rules enforce permissions)
   const [loginIntent, setLoginIntent] = useState<LoginIntent>(() =>
-    readInitialInviteCode() ? 'teacher' : 'admin'
+    TEACHER_ANDROID || readInitialInviteCode() ? 'teacher' : 'admin'
   );
   const loginIntentRef = useRef<LoginIntent>(loginIntent);
   loginIntentRef.current = loginIntent;
 
-  const onPlatformAdminRoute = isPlatformAdminRoute();
+  const onPlatformAdminRoute = !TEACHER_ANDROID && isPlatformAdminRoute();
 
   // Multi-School SaaS & Clean Module Selector State (defaults to 'none' on login and refresh)
   const [activeModule, setActiveModule] = useState<ActiveModule>('none');
@@ -330,11 +331,11 @@ export default function App() {
     setSyncingWorkspace(true);
 
     try {
-      const currentIntent = loginIntentRef.current;
+      const currentIntent = TEACHER_ANDROID ? 'teacher' : loginIntentRef.current;
 
       // 1. Dedicated /platform-admin URL ONLY (FAIL-CLOSED — verified claim or immutable registry only)
       //    Ordinary school users are strictly denied even on direct URL navigation.
-      if (isPlatformAdminRoute()) {
+      if (!TEACHER_ANDROID && isPlatformAdminRoute()) {
         const verified = await checkIsPlatformSuperAdmin(firebaseUser);
         if (!isActive() || auth.currentUser?.uid !== firebaseUser.uid) return;
         setActiveModule('none');
@@ -451,6 +452,13 @@ export default function App() {
           setShowInviteJoinPrompt(true);
           return;
         }
+      }
+
+      // Dedicated Android teacher edition never queries or opens an administrator workspace.
+      if (TEACHER_ANDROID) {
+        setTeacherMode('none');
+        setShowInviteJoinPrompt(true);
+        return;
       }
 
       // 3. School Admin tenancy & onboarding check (ZERO writes for legacy owners!)
@@ -574,7 +582,7 @@ export default function App() {
           firebaseUser.providerData?.some((p) => p.providerId === 'phone')
       );
 
-      if (!firebaseUser.emailVerified && !isPhoneVerified) {
+      if (!firebaseUser.emailVerified && (TEACHER_ANDROID || !isPhoneVerified)) {
         setAuthUser(null);
         setPendingVerificationUser({
           uid: firebaseUser.uid,
@@ -656,6 +664,7 @@ export default function App() {
     const uid = authUser?.uid;
     const firebaseUser = auth.currentUser;
     if (
+      TEACHER_ANDROID ||
       !uid ||
       !firebaseUser ||
       isSuperAdminMode !== 'none' ||
@@ -785,7 +794,7 @@ export default function App() {
   const teacherProjectionSyncRef = useRef('');
   useEffect(() => {
     const uid = authUser?.uid;
-    if (!uid || teacherMode !== 'none' || !studentsLoaded || schoolStatus !== 'active') return;
+    if (TEACHER_ANDROID || !uid || teacherMode !== 'none' || !studentsLoaded || schoolStatus !== 'active') return;
     const attendanceOpen = activeModule === 'attendance' && classAssignments.some(a => a.status === 'active');
     const idMakerSync = activeModule === 'id_maker' && schoolSummary?.enabledModules.attendance === true;
     if (!attendanceOpen && !idMakerSync) return;
@@ -1696,8 +1705,9 @@ export default function App() {
         schoolSettings={schoolSettings}
         pendingVerificationUser={pendingVerificationUser}
         onCheckVerification={handleCheckVerification}
-        loginIntent={loginIntent}
-        onSelectLoginIntent={setLoginIntent}
+        loginIntent={TEACHER_ANDROID ? 'teacher' : loginIntent}
+        onSelectLoginIntent={TEACHER_ANDROID ? undefined : setLoginIntent}
+        teacherOnly={TEACHER_ANDROID}
         hasInviteCode={Boolean(pendingInviteCode)}
         onSaveAdminSignupDraft={handleSaveAdminSignupDraft}
         onSaveTeacherSignupDraft={handleSaveTeacherSignupDraft}
@@ -1761,7 +1771,7 @@ export default function App() {
         onAcceptInvite={handleAcceptTeacherInvite}
         onJoinBySchoolCode={handleJoinTeacherBySchoolCode}
         onCancelInvite={
-          loginIntent !== 'teacher' && pendingInviteCode
+          !TEACHER_ANDROID && loginIntent !== 'teacher' && pendingInviteCode
             ? () => {
                 skipInvitePromptRef.current = true;
                 setShowInviteJoinPrompt(false);
@@ -1866,6 +1876,17 @@ export default function App() {
   }
 
   // New School Onboarding / Pending Approval / Suspended Gates (ZERO module data or listeners)
+  if (TEACHER_ANDROID) {
+    return (
+      <div className="min-h-[100dvh] bg-white flex flex-col items-center justify-center gap-4 p-5 text-center">
+        <h1 className="text-xl font-bold">Teacher workspace unavailable</h1>
+        <p className="text-sm text-[#536477]">Sign in with a verified teacher account and assigned class. School administration is not available in this app.</p>
+        <button type="button" className="min-h-11 px-5 rounded-lg bg-[#166a58] text-white" onClick={() => setAuthReloadNonce(n => n+1)}>Retry</button>
+        <button type="button" className="min-h-11 px-5 text-sm text-[#536477]" onClick={handleLogout}>Sign out</button>
+      </div>
+    );
+  }
+
   if (schoolStatus === 'none') {
     const matchedAdminDraft =
       adminSignupDraft &&

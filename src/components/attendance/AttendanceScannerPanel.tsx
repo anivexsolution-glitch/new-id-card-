@@ -61,6 +61,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestVersion = useRef(0);
   const rafRef = useRef<number | null>(null);
   const lastDecodedRef = useRef<{ payload: string; at: number }>({ payload: '', at: 0 });
   const isSubmittingRef = useRef<boolean>(false);
@@ -88,6 +89,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   );
 
   const stopCamera = useCallback(() => {
+    cameraRequestVersion.current += 1;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -105,7 +107,15 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   }, []);
 
   useEffect(() => {
+    const onVisibility = () => { if (document.hidden && streamRef.current) stopCamera(); };
+    const onPause = () => { if (streamRef.current) stopCamera(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('scholarcard-app-paused', onPause);
+    window.addEventListener('pagehide', stopCamera);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('scholarcard-app-paused', onPause);
+      window.removeEventListener('pagehide', stopCamera);
       stopCamera();
     };
   }, [stopCamera]);
@@ -137,6 +147,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
   const startCamera = async () => {
     setCameraError('');
+    const version = ++cameraRequestVersion.current;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError(cameraOnly ? 'Camera is unavailable. Open this page in a supported browser with camera access enabled.' : 'Camera API is unavailable on this browser. Use USB scanner, image upload, or manual input.');
       return;
@@ -146,6 +157,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      if (cameraRequestVersion.current !== version || document.hidden) { stream.getTracks().forEach(track => track.stop()); return; }
       streamRef.current = stream;
       setCameraActive(true);
       requestAnimationFrame(() => {

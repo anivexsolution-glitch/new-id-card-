@@ -1,3 +1,4 @@
+import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, CalendarCheck, ChevronRight, FileBarChart2, Lock, QrCode, Search, SlidersHorizontal, Users } from 'lucide-react';
 import type { Student } from '../../types';
@@ -79,7 +80,7 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
   const nav = [
     { id: 'overview' as const, label: 'Attendance', aria: 'Overview', Icon: CalendarCheck },
     { id: 'roster' as const, label: 'Students', aria: 'Class Register', Icon: Users },
-    { id: 'reports' as const, label: 'Reports', aria: 'Reports & CSV', Icon: FileBarChart2 },
+    { id: 'reports' as const, label: 'Reports', aria: TEACHER_ANDROID ? 'Reports' : 'Reports & CSV', Icon: FileBarChart2 },
   ];
 
   return (

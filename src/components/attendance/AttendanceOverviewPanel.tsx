@@ -158,7 +158,7 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
             <QrCode className="w-5 h-5 text-[#24364B] shrink-0" />
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-[#202B38] truncate">QR Gate Scanner</p>
-              <p className="text-[11px] text-[#75808C] truncate">Camera, USB, image or manual</p>
+              <p className="text-[11px] text-[#75808C] truncate">{isTeacherPortal ? 'Scan a student ID with your camera' : 'Camera, USB, image or manual'}</p>
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-[#75808C] shrink-0" />
@@ -173,7 +173,7 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
             <Users className="w-5 h-5 text-[#24364B] shrink-0" />
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-[#202B38] truncate">Attendance Register</p>
-              <p className="text-[11px] text-[#75808C] truncate">Mark status &amp; finalize class</p>
+              <p className="text-[11px] text-[#75808C] truncate">{isTeacherPortal ? 'View assigned students and attendance' : 'Mark status & finalize class'}</p>
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-[#75808C] shrink-0" />

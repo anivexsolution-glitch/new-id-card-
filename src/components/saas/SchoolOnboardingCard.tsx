@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SchoolAccountPanel } from './PlatformOperationsPanel';
 import {
   AlertCircle,
   Building2,
@@ -429,6 +430,7 @@ export const SchoolOnboardingCard: React.FC<SchoolOnboardingCardProps> = ({
             </div>
           )}
         </div>
+        {(mode === 'pending_approval' || mode === 'suspended') && summary && <div className="mt-4"><SchoolAccountPanel schoolId={currentUser.uid}/></div>}
       </div>
     </div>
   );

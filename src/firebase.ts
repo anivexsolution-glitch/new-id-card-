@@ -1,11 +1,17 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Opt-in development-only emulator: never use production credentials or data during tests.
+const localEmulator = import.meta.env.DEV && import.meta.env.VITE_LOCAL_EMULATOR === '1';
+const app = initializeApp(localEmulator ? { apiKey: 'demo-only', authDomain: 'localhost', projectId: 'demo-scholarcardpro', appId: 'demo-scholarcardpro' } : firebaseConfig);
+export const db = localEmulator ? getFirestore(app) : getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+if (localEmulator) {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -72,4 +78,4 @@ async function testConnection() {
   }
 }
 
-void testConnection();
+if (!localEmulator) void testConnection();

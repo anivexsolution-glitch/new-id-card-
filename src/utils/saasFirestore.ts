@@ -195,7 +195,8 @@ export async function lookupSchoolSummaryForOwner(
  */
 export async function registerNewSchoolCloud(
   user: User,
-  input: SchoolRegistrationInput
+  input: SchoolRegistrationInput,
+  enrollExisting = false
 ): Promise<SchoolSummaryDoc> {
   if (!user.emailVerified) {
     throw new Error('Please verify your email address before registering a school.');
@@ -211,7 +212,7 @@ export async function registerNewSchoolCloud(
   if (schoolName.length < 2 || schoolName.length > 180) {
     throw new Error('School name must be between 2 and 180 characters.');
   }
-  if (schoolCodeLower.length < 3 || schoolCodeLower.length > 40) {
+  if (schoolCodeRaw.length > 40 || schoolCodeLower.length < 3 || schoolCodeLower.length > 40) {
     throw new Error('School code must contain 3 to 40 letters, numbers, or hyphens.');
   }
   if (logoUrl.length > 260000) {
@@ -252,6 +253,7 @@ export async function registerNewSchoolCloud(
   }
 
   const nowIso = new Date().toISOString();
+  const initialStatus: SchoolOnboardingStatus = enrollExisting ? 'active' : 'pending_approval';
   const summaryRef = doc(db, 'schoolSummaries', user.uid);
   const codeRef = doc(db, 'schoolCodes', schoolCodeLower);
   let currentStep: 'read_summary' | 'read_code' | 'commit_transaction' = 'read_summary';
@@ -264,6 +266,10 @@ export async function registerNewSchoolCloud(
         throw new Error('A school registration already exists for this administrator account.');
       }
 
+      if (enrollExisting) {
+        const legacy = await tx.get(doc(db,'users',user.uid,'settings','school'));
+        if (!legacy.exists() || legacy.data().ownerId !== user.uid) throw new Error('Existing verified workspace required.');
+      }
       currentStep = 'read_code';
       const existingCode = await tx.get(codeRef);
       if (existingCode.exists()) {
@@ -290,7 +296,7 @@ export async function registerNewSchoolCloud(
         contactEmail,
         contactPhone,
         city,
-        status: 'pending_approval',
+        status: initialStatus,
         enabledModules: {
           idMaker: true,
           attendance: true,
@@ -339,7 +345,7 @@ export async function registerNewSchoolCloud(
     contactEmail,
     contactPhone,
     city,
-    status: 'pending_approval',
+    status: initialStatus,
     enabledModules: { idMaker: true, attendance: true },
     studentCount: 0,
     teacherCount: 0,
@@ -395,6 +401,11 @@ export async function syncExistingSchoolSummaryCounts(
   }
 }
 
+/** Direct owner-only listener. Reflect platform approval/suspension without another login. */
+export function subscribeSchoolSummary(ownerId:string,onData:(summary:SchoolSummaryDoc|null)=>void,onError:(err:unknown)=>void):()=>void {
+  return onSnapshot(doc(db,'schoolSummaries',ownerId), snap=>onData(snap.exists()?hydrateSchoolSummary(snap.data()):null),onError);
+}
+
 /**
  * Super Admin ONLY: Real-time listener over minimal non-PII `/schoolSummaries` records.
  */
@@ -402,7 +413,7 @@ export function subscribeAllSchoolSummaries(callbacks: {
   onData: (summaries: SchoolSummaryDoc[]) => void;
   onError: (err: unknown) => void;
 }): () => void {
-  const q = query(collection(db, 'schoolSummaries'), limit(200));
+  const q = collection(db, 'schoolSummaries');
   return onSnapshot(
     q,
     (snap) => {

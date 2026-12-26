@@ -89,6 +89,7 @@ import {
   checkIsPlatformSuperAdmin,
   lookupSchoolSummaryForOwner,
   registerNewSchoolCloud,
+  subscribeSchoolSummary,
   subscribeAllSchoolSummaries,
   subscribePlatformAuditLogs,
   syncExistingSchoolSummaryCounts,
@@ -481,6 +482,7 @@ export default function App() {
       } else if (statusLookup.summary) {
         setSchoolSettings((prev) => ({
           ...prev,
+          address: statusLookup.summary?.city || '', tagline: '', website: '', principalName: '', principalSignatureUrl: '',
           schoolName: statusLookup.summary?.schoolName || prev.schoolName,
           schoolCode: statusLookup.summary?.schoolCode || prev.schoolCode,
           logoUrl: statusLookup.summary?.logoUrl || prev.logoUrl,
@@ -632,6 +634,19 @@ export default function App() {
     };
   }, [onPlatformAdminRoute, authUser?.uid, isSuperAdminMode]);
 
+  // Live platform status gate: do not leave a suspended or disabled module mounted.
+  useEffect(() => {
+    if (!authUser?.uid || onPlatformAdminRoute || teacherMode !== 'none' || !schoolSummary) return;
+    return subscribeSchoolSummary(authUser.uid, summary => {
+      if (!summary) return;
+      setSchoolSummary(summary);
+      setSchoolStatus(summary.status);
+      if (summary.status !== 'active' || (activeModule === 'id_maker' && !summary.enabledModules.idMaker) || (activeModule === 'attendance' && !summary.enabledModules.attendance)) {
+        setActiveModule('none'); setStudents([]); setTeacherRoster([]); setAttendanceSessions([]); setAttendanceRecords([]); setCustomTemplates([]); setExportHistory([]);
+      }
+    }, err => { console.warn('School status subscription failed', err); setActiveModule('none'); setStudents([]); if ((err as any)?.code === 'permission-denied') setSchoolStatus('suspended'); });
+  }, [authUser?.uid, onPlatformAdminRoute, teacherMode, schoolSummary?.schoolId, activeModule]);
+
   // Strict module-scoped Firestore listener lifecycle:
   //   - activeModule === 'none' (Module Selector): ZERO module listeners mounted!
   //   - activeModule === 'id_maker': mounts ID Maker listeners ONLY.
@@ -653,10 +668,10 @@ export default function App() {
 
     let alive = true;
 
+    const initialized = ensureUserWorkspace(firebaseUser, schoolSummary);
+    void initialized.catch((err) => console.warn('Workspace initialization warning:', err));
+
     if (activeModule === 'id_maker') {
-      void ensureUserWorkspace(firebaseUser).catch((err) =>
-        console.warn('Workspace seed check warning:', err)
-      );
       const unsubIdMaker = subscribeUserWorkspace(uid, {
         onSettings: (settings, demoFlag) => {
           if (!alive) return;
@@ -696,11 +711,7 @@ export default function App() {
     }
 
     if (activeModule === 'attendance') {
-      void ensureOwnerOperatorRecord(
-        uid,
-        firebaseUser.email || '',
-        firebaseUser.displayName || ''
-      );
+      void initialized.then(() => { if (alive) return ensureOwnerOperatorRecord(uid, firebaseUser.email || '', firebaseUser.displayName || ''); }).catch(err => console.warn('Operator initialization warning:',err));
       const unsubStudentsOnly = subscribeSchoolStudentsOnly(uid, (cloudStudents) => {
         if (!alive) return;
         setStudents(cloudStudents);
@@ -867,6 +878,7 @@ export default function App() {
 
   const handleSelectModule = (module: Exclude<ActiveModule, 'none'>) => {
     setIsMobileMenuOpen(false);
+    if (schoolSummary && (module === 'id_maker' ? !schoolSummary.enabledModules.idMaker : !schoolSummary.enabledModules.attendance)) return;
     setActiveModule(module);
     if (module === 'id_maker') {
       setActiveTab('dashboard');
@@ -1908,6 +1920,14 @@ export default function App() {
   if (activeModule === 'none') {
     return (
       <ModuleSelectorView
+        schoolId={authUser.uid}
+        legacySchoolCode={schoolSettings.schoolCode}
+        onEnrollLegacy={schoolStatus === 'legacy_active' ? async (code) => {
+          const user = auth.currentUser;
+          if (!user?.emailVerified) throw new Error('Verified email required.');
+          const created = await registerNewSchoolCloud(user,{schoolName:schoolSettings.schoolName,schoolCode:code,logoUrl:schoolSettings.logoUrl,contactEmail:schoolSettings.email||user.email||'',contactPhone:schoolSettings.contactNumber,city:''},true);
+          setSchoolSummary(created); setSchoolStatus('active'); triggerToast('Existing school enrolled; all records preserved.');
+        } : undefined}
         schoolName={schoolSummary?.schoolName || schoolSettings.schoolName}
         schoolLogoUrl={schoolSummary?.logoUrl || schoolSettings.logoUrl}
         userEmail={authUser.email}

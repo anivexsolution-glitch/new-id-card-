@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+
+.local-emulators/
+.local-config/
+playwright-report/
+test-results/
+.local-browser/

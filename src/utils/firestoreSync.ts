@@ -22,7 +22,7 @@ import {
   SchoolSettings,
   Student,
 } from '../types';
-import { DEFAULT_SCHOOL_SETTINGS, DEMO_STUDENTS } from '../constants/initialData';
+import { DEFAULT_SCHOOL_SETTINGS } from '../constants/initialData';
 import { sanitizeStudentPhotoUrl } from './photoUtils';
 import {
   ATTENDANCE_QR_VERSION,
@@ -364,118 +364,36 @@ function hydrateExportFromDoc(data: Record<string, unknown>): ExportHistoryRecor
  * Ensures the authenticated user's root profile and initial isolated workspace exist in Firestore.
  * Existing users only refresh profile metadata and preserve all existing school/student cloud data.
  */
-export async function ensureUserWorkspace(user: User): Promise<void> {
+export async function ensureUserWorkspace(user: User, registeredSchool?: import('../types/saas').SchoolSummaryDoc | null): Promise<void> {
   const uid = user.uid;
   const userPath = `users/${uid}`;
   const settingsPath = `users/${uid}/settings/school`;
-
   try {
     const userRef = doc(db, 'users', uid);
     const settingsRef = doc(db, 'users', uid, 'settings', 'school');
-    const [userSnap, settingsSnap] = await Promise.all([
-      getDoc(userRef),
-      getDoc(settingsRef),
-    ]);
-
-    const profilePayload = {
-      uid,
-      email: clampStr(user.email || '', 254),
-      displayName: clampStr(
-        user.displayName || user.email?.split('@')[0] || user.phoneNumber || 'Administrator',
-        120
-      ),
-      ...(user.photoURL ? { photoURL: clampStr(user.photoURL, 1024) } : {}),
-      ...(user.phoneNumber ? { phoneNumber: clampStr(user.phoneNumber, 32) } : {}),
-    };
-
-    if (!userSnap.exists()) {
-      const batch = writeBatch(db);
-      batch.set(userRef, {
-        ...profilePayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      if (!settingsSnap.exists()) {
-        const cleanLogo = await compressImageForFirestore(DEFAULT_SCHOOL_SETTINGS.logoUrl, { maxDim: 320, preserveAlpha: true });
-        const cleanSig = await compressImageForFirestore(DEFAULT_SCHOOL_SETTINGS.principalSignatureUrl, { maxDim: 360, preserveAlpha: true });
-        const seedSettings = buildSanitizedSettingsFields(
-          uid,
-          {
-            ...DEFAULT_SCHOOL_SETTINGS,
-            logoUrl: cleanLogo,
-            principalSignatureUrl: cleanSig,
-          },
-          true
-        );
-        batch.set(settingsRef, {
-          ...seedSettings,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        for (const demo of DEMO_STUDENTS) {
-          const cleanPhoto = demo.photoUrl
-            ? await compressImageForFirestore(demo.photoUrl, { maxDim: 380, preserveAlpha: false })
-            : undefined;
-          const token = isValidAttendanceToken(demo.attendanceToken)
-            ? demo.attendanceToken
-            : generateOpaqueAttendanceToken();
-          const assignedAt = demo.attendanceTokenAssignedAt || new Date().toISOString();
-          const { safeId, payload } = buildSanitizedStudentFields(uid, {
-            ...demo,
-            photoUrl: cleanPhoto,
-            attendanceToken: token,
-            attendanceTokenVersion: ATTENDANCE_QR_VERSION,
-            attendanceTokenAssignedAt: assignedAt,
-          });
-          const studentRef = doc(db, 'users', uid, 'students', safeId);
-          batch.set(studentRef, {
-            ...payload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          const tokenRef = doc(db, 'attendanceTokens', token);
-          batch.set(tokenRef, {
-            ...buildAttendanceTokenDocPayload(uid, safeId, token, assignedAt),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
-      await batch.commit();
-    } else {
-      await updateDoc(userRef, {
-        email: profilePayload.email,
-        displayName: profilePayload.displayName,
-        ...(profilePayload.photoURL ? { photoURL: profilePayload.photoURL } : {}),
-        ...(profilePayload.phoneNumber ? { phoneNumber: profilePayload.phoneNumber } : {}),
-        updatedAt: serverTimestamp(),
-      });
-
-      if (!settingsSnap.exists()) {
-        const cleanLogo = await compressImageForFirestore(DEFAULT_SCHOOL_SETTINGS.logoUrl, { maxDim: 320, preserveAlpha: true });
-        const cleanSig = await compressImageForFirestore(DEFAULT_SCHOOL_SETTINGS.principalSignatureUrl, { maxDim: 360, preserveAlpha: true });
-        const seedSettings = buildSanitizedSettingsFields(
-          uid,
-          {
-            ...DEFAULT_SCHOOL_SETTINGS,
-            logoUrl: cleanLogo,
-            principalSignatureUrl: cleanSig,
-          },
-          true
-        );
-        await setDoc(settingsRef, {
-          ...seedSettings,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
+    const [userSnap, settingsSnap] = await Promise.all([getDoc(userRef), getDoc(settingsRef)]);
+    const profilePayload = { uid, email: clampStr(user.email || '', 254), displayName: clampStr(user.displayName || user.email?.split('@')[0] || user.phoneNumber || 'Administrator', 120), ...(user.photoURL ? { photoURL: clampStr(user.photoURL, 1024) } : {}), ...(user.phoneNumber ? { phoneNumber: clampStr(user.phoneNumber, 32) } : {}) };
+    if (!settingsSnap.exists() && (!registeredSchool || registeredSchool.schoolId !== uid || registeredSchool.status !== 'active')) throw new Error('An active registered school is required before initializing a workspace.');
+    // Registered tenants start with their own branding and an empty roster; never copy the sample school's records or signature.
+    // Existing settings, templates, students, photos and QR tokens are left untouched.
+    const batch = writeBatch(db);
+    if (!userSnap.exists()) batch.set(userRef, { ...profilePayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    else {
+      const { uid: _uid, ...profile } = profilePayload;
+      batch.update(userRef, { ...profile, updatedAt: serverTimestamp() });
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${userPath} / ${settingsPath}`);
-  }
+    if (!settingsSnap.exists() && registeredSchool) {
+      const now = new Date(); const year = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear()-1;
+      const seedSettings = buildSanitizedSettingsFields(uid, {
+        ...DEFAULT_SCHOOL_SETTINGS, schoolName: registeredSchool.schoolName, schoolCode: registeredSchool.schoolCode,
+        tagline:'', address:registeredSchool.city, contactNumber:registeredSchool.contactPhone, email:registeredSchool.contactEmail,
+        website:'', principalName:'', principalSignatureUrl:'', logoUrl:registeredSchool.logoUrl,
+        academicSession:`${year}-${String(year+1).slice(-2)}`,defaultCardValidUntil:`31/03/${year+1}`,
+      }, false);
+      batch.set(settingsRef, {...seedSettings,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    }
+    await batch.commit();
+  } catch(error) { handleFirestoreError(error,OperationType.WRITE,`${userPath} / ${settingsPath}`); }
 }
 
 export interface WorkspaceCallbacks {

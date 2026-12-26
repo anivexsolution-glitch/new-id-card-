@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { PlatformOperationsPanel } from './PlatformOperationsPanel';
 import {
   AlertCircle,
   CheckCircle2,
@@ -350,6 +351,8 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                             </button>
                           )}
                           {school.status === 'active' && (
+                            <>
+                            <button type="button" onClick={() => openConfirm(school, 'active')} className="px-2.5 py-1.5 rounded-md border border-[#E3E7EB] font-semibold cursor-pointer">Modules</button>
                             <button
                               type="button"
                               onClick={() => openConfirm(school, 'suspended')}
@@ -357,6 +360,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                             >
                               Suspend
                             </button>
+                            </>
                           )}
                           {school.status === 'suspended' && (
                             <button
@@ -377,6 +381,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           )}
         </section>
 
+        <PlatformOperationsPanel schools={summaries} />
         {/* Immutable Platform Audit Log */}
         <section className="bg-white rounded-[12px] border border-[#E3E7EB] overflow-hidden">
           <div className="px-5 py-4 border-b border-[#E3E7EB]">
@@ -430,9 +435,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           >
             <div className="px-5 py-4 border-b border-[#E3E7EB] flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#202B38]">
-                {confirmState.nextStatus === 'suspended'
-                  ? 'Confirm School Suspension'
-                  : 'Confirm School Activation'}
+                {confirmState.school.status === confirmState.nextStatus ? 'Confirm Module Changes' : confirmState.nextStatus === 'suspended' ? 'Confirm School Suspension' : 'Confirm School Activation'}
               </h3>
               <button
                 type="button"

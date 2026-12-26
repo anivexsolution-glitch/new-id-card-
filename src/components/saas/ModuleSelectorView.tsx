@@ -1,4 +1,5 @@
-import React from 'react';
+import React, {useState} from 'react';
+import { SchoolAccountPanel } from './PlatformOperationsPanel';
 import {
   ArrowRight,
   CalendarCheck,
@@ -10,6 +11,9 @@ import type { ActiveModule, SchoolEnabledModules } from '../../types/saas';
 
 interface ModuleSelectorViewProps {
   schoolName: string;
+  schoolId?: string;
+  legacySchoolCode?: string;
+  onEnrollLegacy?: (code:string)=>Promise<void>;
   schoolLogoUrl?: string;
   userEmail?: string | null;
   enabledModules?: SchoolEnabledModules;
@@ -29,12 +33,19 @@ interface ModuleSelectorViewProps {
  */
 export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
   schoolName,
+  schoolId,
+  legacySchoolCode = '',
+  onEnrollLegacy,
   schoolLogoUrl,
   userEmail,
   enabledModules = { idMaker: true, attendance: true },
   onSelectModule,
   onLogout,
 }) => {
+  const [enrollOpen,setEnrollOpen]=useState(false);
+  const [enrollCode,setEnrollCode]=useState(legacySchoolCode);
+  const [enrollBusy,setEnrollBusy]=useState(false);
+  const [enrollError,setEnrollError]=useState('');
   const idMakerEnabled = enabledModules.idMaker !== false;
   const attendanceEnabled = enabledModules.attendance !== false;
 
@@ -154,6 +165,8 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
             </div>
           </button>
         </div>
+        {onEnrollLegacy && <section className="bg-white border border-[#E3E7EB] rounded-xl p-4 space-y-3"><p className="text-sm font-semibold">Connect existing school to platform directory</p><p className="text-xs text-[#75808C]">Preserves the existing account, student records and templates. Enables school billing and unique-code joins.</p>{enrollOpen?<form className="space-y-2" onSubmit={async e=>{e.preventDefault();setEnrollBusy(true);setEnrollError('');try{await onEnrollLegacy(enrollCode)}catch(err){setEnrollError(err instanceof Error?err.message:'Could not enroll school.')}finally{setEnrollBusy(false)}}}><label htmlFor="legacy-code" className="text-xs font-semibold">Existing unique school code</label><input id="legacy-code" required minLength={3} maxLength={40} value={enrollCode} onChange={e=>setEnrollCode(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm"/>{enrollError&&<p role="alert" className="text-xs text-red-700">{enrollError}</p>}<button disabled={enrollBusy} className="bg-[#24364B] text-white rounded-lg px-3 py-2 text-sm">Confirm enrollment</button></form>:<button type="button" onClick={()=>setEnrollOpen(true)} className="text-sm underline">Enroll existing workspace</button>}</section>}
+        {schoolId && <SchoolAccountPanel key={schoolId} schoolId={schoolId} />}
       </div>
     </div>
   );

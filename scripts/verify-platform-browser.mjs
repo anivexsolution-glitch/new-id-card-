@@ -67,17 +67,16 @@ try {
  const t=await newPage({width:1280,height:850});await signIn(t,teacher,true);await t.locator('#teacher-join-school-code').fill('QA-101');await t.locator('#teacher-join-fullname').fill('Synthetic Teacher');await t.locator('#teacher-join-subject').fill('Math');await t.getByRole('button',{name:'Request to Join School'}).click();await wait(t.getByRole('button',{name:'Refresh Status'}));let member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();assert.equal(member.status,'pending');assert.equal((await db.doc('users/qa_school_b/teacherMemberships/qa_teacher').get()).exists,false);check('Teacher joins correct school and remains pending');
  // Synthetic class fixture, not sourced from any actual student record.
  const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',createdAt:now,updatedAt:now});
- await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByText(/Teacher Attendance Portal/).first());assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
- // Exercise the actual school administrator roster synchronization, required before a teacher can see student records.
- await a.getByRole('button',{name:'Sync Teacher Roster',exact:true}).click();
- await wait(a.getByText(/Synced 1 minimal roster records/));
+ await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByRole('navigation',{name:'Attendance Module Tabs'}));assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
+ // Class assignment must publish the least-privilege student projection automatically.
  const projection=(await db.doc('users/qa_school_a/teacherRoster/qa_student').get()).data();
  assert.equal(projection.name,'Synthetic Student');assert.equal(projection.ownerId,'qa_school_a');assert.equal(projection.guardianPhone,undefined);
- check('School admin sync projects only the minimal assigned student roster');
+ await wait(t.getByText('Synthetic Student',{exact:true}).first());
+ check('Class assignment automatically syncs the minimal roster before the teacher opens the panel');
  await a.setViewportSize({width:390,height:844});await assertMobileWidth(a,'school teacher assignment 390');await capture(a,'06-school-teacher-admin-mobile');
  // Check all teacher screens on a narrow portrait viewport as well as tablet.
  const teacherNav=t.getByRole('navigation',{name:'Attendance Module Tabs'});
- const teacherSections=[['Overview','Attendance Overview'],['QR Scanner','QR Gate Scanner'],['Class Register','Class / Section Register'],['Reports & CSV','Attendance Reports']];
+ const teacherSections=[['Overview','Attendance Overview'],['Class Register','Class / Section Register'],['Reports & CSV','Attendance Reports']];
  for(const width of [320,360,390,430,768]){
   await t.setViewportSize({width,height:844});
   for(const [label,heading] of teacherSections){
@@ -85,12 +84,17 @@ try {
    await wait(t.getByRole('heading',{name:heading,exact:true}));
    await assertMobileWidth(t,'teacher '+label+' '+width);
   }
+  await teacherNav.getByRole('button',{name:'Overview',exact:true}).click();
+  await t.getByRole('button',{name:'QR Scanner',exact:true}).click();
+  await wait(t.getByRole('heading',{name:'QR Gate Scanner',exact:true}));
+  await assertMobileWidth(t,'teacher QR Scanner '+width);
   assert.equal(await teacherNav.getByRole('button',{name:'Teachers & Classes'}).count(),0);
   assert.equal(await teacherNav.getByRole('button',{name:'Settings',exact:true}).count(),0);
  }
  check('Teacher overview, scanner, register and reports responsive at five widths; admin tools remain hidden');
  await t.setViewportSize({width:390,height:844});
- await teacherNav.getByRole('button',{name:'QR Scanner',exact:true}).click();
+ await teacherNav.getByRole('button',{name:'Overview',exact:true}).click();
+ await t.getByRole('button',{name:'QR Scanner',exact:true}).click();
  assert.equal(await t.getByRole('textbox',{name:'Manual QR payload'}).count(),0);
  assert.equal(await t.getByRole('textbox',{name:'USB keyboard-wedge QR input'}).count(),0);
  assert.equal(await t.locator('input[type=file]').count(),0);
@@ -103,6 +107,7 @@ try {
  check('Teacher scanner is camera-only and rejects invalid QR through virtual camera');
  await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(t.getByText('Synthetic Student',{exact:true}).first());
+ await t.getByRole('button',{name:'Attendance filters',exact:true}).click();
  // A record in another same-school class must remain invisible to this teacher.
  await db.doc('users/qa_school_a/teacherRoster/qa_other_class').set({...projection,id:'qa_other_class',studentId:'qa_other_class',name:'Other Class Student',classKey:'9 - B',classSlug:'9_b',className:'9',section:'B'});
  await t.getByLabel('Attendance date').fill('2026-12-23');

@@ -100,7 +100,7 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
                 <div><dd>{students.length}</dd><dt>Total</dt></div>
               </dl>
               <div className="teacher-flat-progress" role="progressbar" aria-label="Students scanned" aria-valuemin={0} aria-valuemax={Math.max(students.length,1)} aria-valuenow={scanCount}><span style={{ width: (students.length ? Math.min(100,scanCount/students.length*100) : 0) + '%' }} /></div>
-              <p>{scanCount} of {students.length} students scanned</p>
+              <p>{scanCount} of {students.length} {students.length === 1 ? 'student' : 'students'} scanned</p>
               <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => onSelectSection('scanner')}><QrCode aria-hidden="true" size={25}/><strong>Scan student QR</strong><ArrowRight aria-hidden="true" size={22}/></button>
               <p>Teachers mark attendance only by scanning the student QR code.</p>
             </section>
@@ -113,7 +113,7 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
           </>
         ) : activeSection === 'roster' ? (
           <>
-            <header className="teacher-flat-title"><h1 aria-label="Class / Section Register">Students</h1><p>{classLabel} · {students.length} students</p></header>
+            <header className="teacher-flat-title"><h1 aria-label="Class / Section Register">Students</h1><p>{classLabel} · {students.length} {students.length === 1 ? 'student' : 'students'}{date !== today ? ' · ' + date : ''}</p></header>
             <div className="teacher-flat-search">
               <Search size={21} aria-hidden="true"/>
               <input type="search" placeholder="Search student name or roll no." aria-label="Search name or roll" value={search} onChange={e=>setSearch(e.target.value)} />
@@ -131,7 +131,7 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
             </div>
             <p className="teacher-flat-banner"><Lock size={18} aria-hidden="true"/> Read-only · Corrections by school admin</p>
             <FlatRoster rows={filtered} dateLabel={date===today ? "Today's status" : 'Status'} multipleClasses={assignedClasses.length>1} emptyText={students.length ? 'No students match your filters.' : 'No students available for your assigned class yet. Ask your school administrator to check the roster.'}/>
-            <p className="teacher-flat-total">Showing {filtered.length} of {historyRows.length} students</p>
+            <p className="teacher-flat-total">Showing {filtered.length} of {historyRows.length} {historyRows.length === 1 ? 'student' : 'students'}</p>
             <p>Only assigned class data is available.</p>
           </>
         ) : (

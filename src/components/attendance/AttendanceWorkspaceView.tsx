@@ -25,7 +25,7 @@ import type {
   TeacherInvite,
   TeacherMembership,
 } from '../../types/attendance';
-import { getLocalDateKey, isWorkingDay } from '../../utils/attendanceCore';
+import { getLocalDateKey, isWorkingDay, normalizeClassSlug, parseClassSection } from '../../utils/attendanceCore';
 import { AttendanceOverviewPanel } from './AttendanceOverviewPanel';
 import { AttendanceScannerPanel } from './AttendanceScannerPanel';
 import { AttendanceRosterPanel } from './AttendanceRosterPanel';
@@ -33,6 +33,8 @@ import { TeacherAssignmentsPanel } from './TeacherAssignmentsPanel';
 import { AttendanceReportsPanel } from './AttendanceReportsPanel';
 import { AttendanceSettingsPanel } from './AttendanceSettingsPanel';
 import './attendance-ui.css';
+import { TeacherFlatView } from './TeacherFlatView';
+import './teacher-flat.css';
 
 export type AttendanceSection =
   | 'overview'
@@ -84,13 +86,13 @@ interface AttendanceWorkspaceViewProps {
 export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = ({
   activeSection,
   onSelectSection,
-  students,
+  students: suppliedStudents,
   schoolName,
   ownerUid,
   operator,
   config,
-  sessions,
-  records,
+  sessions: suppliedSessions,
+  records: suppliedRecords,
   auditLogs,
   notifications,
   operators,
@@ -110,6 +112,20 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   onDeleteOperator,
 }) => {
   const isAdmin = !isTeacherPortal && operator.role === 'admin';
+  // Teacher subscriptions are permission-scoped by the service; filter rendered data
+  // again to avoid displaying stale roster records after a class reassignment.
+  const assignedSlugs = useMemo(() => new Set(operator.assignedClassSlugs || []), [operator.assignedClassSlugs]);
+  const students = useMemo(() => isTeacherPortal
+    ? suppliedStudents.filter((student) => assignedSlugs.has(normalizeClassSlug(parseClassSection(student.classGrade).classKey)))
+    : suppliedStudents, [isTeacherPortal, suppliedStudents, assignedSlugs]);
+  const visibleStudentIds = useMemo(() => new Set(students.map((student) => student.id)), [students]);
+  const records = useMemo(() => isTeacherPortal
+    ? suppliedRecords.filter((record) => visibleStudentIds.has(record.studentId) && assignedSlugs.has(normalizeClassSlug(record.classSlug || record.classKey)))
+    : suppliedRecords, [isTeacherPortal, suppliedRecords, assignedSlugs, visibleStudentIds]);
+  const sessions = useMemo(() => isTeacherPortal
+    ? suppliedSessions.filter((session) => assignedSlugs.has(normalizeClassSlug(session.classSlug || session.classKey)))
+    : suppliedSessions, [isTeacherPortal, suppliedSessions, assignedSlugs]);
+
 
   const todayKey = useMemo(
     () => getLocalDateKey(new Date(), config.timezone),
@@ -157,6 +173,34 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
       .map((a) => a.classKey)
       .join(', ');
   }, [isTeacherPortal, classAssignments]);
+
+  if (isTeacherPortal) {
+    return (
+      <TeacherFlatView
+        students={students}
+        records={records}
+        config={config}
+        assignedClasses={classAssignments.filter((a) => a.status === 'active' && assignedSlugs.has(a.classSlug)).map((a) => a.classKey)}
+        activeSection={effectiveSection}
+        onSelectSection={onSelectSection}
+      >
+        {effectiveSection === 'scanner' && (
+          <AttendanceScannerPanel
+            students={students}
+            records={records}
+            config={config}
+            operator={operator}
+            cameraOnly
+            schoolName={schoolName}
+            onScanPayload={onScanPayload}
+          />
+        )}
+        {effectiveSection === 'reports' && (
+          <AttendanceReportsPanel students={students} records={records} sessions={sessions} config={config} schoolName={schoolName} />
+        )}
+      </TeacherFlatView>
+    );
+  }
 
   return (
     <div className="attendance-workspace min-w-0 w-full px-3 py-4 sm:p-6 max-w-[1360px] mx-auto space-y-4">
@@ -263,6 +307,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
           records={records}
           config={config}
           operator={operator}
+          cameraOnly={isTeacherPortal || operator.role === 'teacher'}
           schoolName={schoolName}
           onScanPayload={onScanPayload}
         />
@@ -275,6 +320,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
           sessions={sessions}
           config={config}
           operatorRole={isTeacherPortal ? 'teacher' : operator.role}
+          assignedClasses={isTeacherPortal ? classAssignments.filter((a) => a.status === 'active').map((a) => a.classKey) : undefined}
           onMarkManual={onMarkManual}
           onFinalizeSession={onFinalizeSession}
           onCorrectAttendance={onCorrectAttendance}

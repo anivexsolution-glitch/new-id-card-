@@ -27,6 +27,7 @@ interface AttendanceScannerPanelProps {
   config: AttendanceConfig;
   operator: AttendanceOperatorContext;
   schoolName: string;
+  cameraOnly?: boolean;
   onScanPayload: (params: {
     rawPayload: string;
     source: 'qr_camera' | 'qr_usb' | 'qr_image' | 'qr_manual';
@@ -43,13 +44,15 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   config,
   operator,
   schoolName,
+  cameraOnly = false,
   onScanPayload,
 }) => {
   const todayKey = useMemo(
     () => getLocalDateKey(new Date(), config.timezone),
     [config.timezone]
   );
-  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const [chosenDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const selectedDateKey = cameraOnly ? todayKey : chosenDateKey;
   const [allowHolidayOverride, setAllowHolidayOverride] = useState<boolean>(false);
 
   // Camera state — permission requested ONLY when user clicks "Start Camera"
@@ -109,6 +112,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
   const submitScan = useCallback(
     async (rawPayload: string, source: 'qr_camera' | 'qr_usb' | 'qr_image' | 'qr_manual') => {
+      if (cameraOnly && source !== 'qr_camera') return;
       const cleaned = rawPayload.trim();
       if (!cleaned) return;
       if (isSubmittingRef.current) return;
@@ -120,7 +124,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
           rawPayload: cleaned,
           source,
           dateKey: selectedDateKey,
-          allowHolidayOverride,
+          allowHolidayOverride: !cameraOnly && allowHolidayOverride,
         });
         setLastResult(result);
       } finally {
@@ -128,13 +132,13 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
         setIsProcessing(false);
       }
     },
-    [allowHolidayOverride, onScanPayload, selectedDateKey]
+    [allowHolidayOverride, cameraOnly, onScanPayload, selectedDateKey]
   );
 
   const startCamera = async () => {
     setCameraError('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Camera API is unavailable on this browser. Use USB scanner, image upload, or manual input.');
+      setCameraError(cameraOnly ? 'Camera is unavailable. Open this page in a supported browser with camera access enabled.' : 'Camera API is unavailable on this browser. Use USB scanner, image upload, or manual input.');
       return;
     }
     try {
@@ -152,7 +156,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Camera permission denied';
-      setCameraError(`Could not open camera: ${message}. You can still use USB wedge, image upload, or manual entry.`);
+      setCameraError(cameraOnly ? `Could not open camera: ${message}. Enable camera permissions and try again.` : `Could not open camera: ${message}. You can still use USB wedge, image upload, or manual entry.`);
       stopCamera();
     }
   };
@@ -268,6 +272,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
             <input
               type="date"
               value={selectedDateKey}
+              readOnly={cameraOnly}
               onChange={(e) => setSelectedDateKey(e.target.value)}
               className="h-8 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
             />
@@ -280,7 +285,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
           </span>
         </div>
 
-        {!dayInfo.isWorking && (
+        {!cameraOnly && !dayInfo.isWorking && (
           <label className="inline-flex items-center gap-2 text-xs text-[#202B38] font-medium select-none cursor-pointer">
             <input
               type="checkbox"
@@ -302,7 +307,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-[#202B38]">Device Camera QR Scanner</h3>
                 <p className="text-[11px] text-[#75808C]">
-                  Camera permission is requested only when you click Start Camera.
+                  {cameraOnly ? 'Scan the QR code on the back of a student ID card. Attendance is recorded for today only.' : 'Camera permission is requested only when you click Start Camera.'}
                 </p>
               </div>
               {cameraActive ? (
@@ -361,8 +366,8 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
             </div>
           </div>
 
-          {/* USB Keyboard-Wedge, Image Upload & Manual Payload Fallback */}
-          <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 space-y-4">
+          {/* Alternate input channels are reserved for school administration. */}
+          {!cameraOnly && <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 space-y-4">
             {/* USB Keyboard Wedge */}
             <div>
               <label className="flex items-center gap-1.5 text-xs font-semibold text-[#202B38] mb-1.5">
@@ -427,7 +432,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                 </div>
               </form>
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* Right: Immediate Verification Result + Recent Scans */}

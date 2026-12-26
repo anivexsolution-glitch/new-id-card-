@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -87,6 +87,8 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
   const [pendingSelectionMap, setPendingSelectionMap] = useState<Record<string, string[]>>({});
   const [rejectNoteMap, setRejectNoteMap] = useState<Record<string, string>>({});
   const [processingUid, setProcessingUid] = useState<string | null>(null);
+  const autoSyncedAssignmentKeysRef = useRef<Set<string>>(new Set());
+  const projectionSyncPromiseRef = useRef<ReturnType<typeof syncTeacherProjectionsCloud> | null>(null);
 
   const availableClasses = useMemo(() => {
     const map = new Map<string, { classKey: string; classSlug: string; count: number }>();
@@ -121,6 +123,52 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
     [memberships]
   );
 
+  const activeClassSignature = assignments
+    .filter((assignment) => assignment.status === 'active')
+    .map((assignment) => `${assignment.classSlug}:${assignment.teacherUid}`)
+    .sort()
+    .join('|');
+  const activeAssignmentSyncKey = activeClassSignature
+    ? `${ownerId}:${activeClassSignature}:photos=${config.includeTeacherPhotos !== false}`
+    : '';
+
+  const syncTeacherRosterProjections = async () => {
+    if (!projectionSyncPromiseRef.current) {
+      setIsSyncingProj(true);
+      projectionSyncPromiseRef.current = syncTeacherProjectionsCloud({
+        ownerId,
+        schoolName,
+        students,
+        config,
+        actor: operator,
+      });
+    }
+
+    const request = projectionSyncPromiseRef.current;
+    try {
+      const res = await request;
+      setLastSyncInfo(`${res.rosterCount} non-PII roster rows · ${res.qrMirrorCount} QR tokens synced`);
+      return res;
+    } finally {
+      if (projectionSyncPromiseRef.current === request) {
+        projectionSyncPromiseRef.current = null;
+        setIsSyncingProj(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!activeAssignmentSyncKey || students.length === 0) return;
+    if (autoSyncedAssignmentKeysRef.current.has(activeAssignmentSyncKey)) return;
+
+    // Existing active assignments may predate their minimal teacher roster projection.
+    // Publish it when the admin opens this panel so teachers do not need a manual repair.
+    autoSyncedAssignmentKeysRef.current.add(activeAssignmentSyncKey);
+    void syncTeacherRosterProjections().catch((err) => {
+      onToast(err instanceof Error ? err.message : 'Failed to sync teacher roster projections.', 'error');
+    });
+  }, [activeAssignmentSyncKey, students.length, syncTeacherRosterProjections, onToast]);
+
   const getSelectedClassesForPending = (member: TeacherMembership): string[] => {
     if (pendingSelectionMap[member.uid]) {
       return pendingSelectionMap[member.uid];
@@ -147,6 +195,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
     }
     setProcessingUid(member.uid);
     try {
+      await syncTeacherRosterProjections();
       const res = await approveTeacherAndAssignClassesCloud({
         ownerId,
         teacherUid: member.uid,
@@ -275,6 +324,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
     if (!member || !assignClassKey) return;
     setIsAssigning(true);
     try {
+      await syncTeacherRosterProjections();
       await assignClassTeacherCloud({
         ownerId,
         classKey: assignClassKey,
@@ -348,21 +398,11 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
   };
 
   const handleSyncProjections = async () => {
-    setIsSyncingProj(true);
     try {
-      const res = await syncTeacherProjectionsCloud({
-        ownerId,
-        schoolName,
-        students,
-        config,
-        actor: operator,
-      });
-      setLastSyncInfo(`${res.rosterCount} non-PII roster rows · ${res.qrMirrorCount} QR tokens synced`);
+      const res = await syncTeacherRosterProjections();
       onToast(`Synced ${res.rosterCount} minimal roster records for assigned class teachers.`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to sync teacher projections.', 'error');
-    } finally {
-      setIsSyncingProj(false);
     }
   };
 

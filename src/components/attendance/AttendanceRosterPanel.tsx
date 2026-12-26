@@ -27,6 +27,7 @@ interface AttendanceRosterPanelProps {
   sessions: AttendanceSession[];
   config: AttendanceConfig;
   operatorRole: AttendanceRole;
+  assignedClasses?: string[];
   onMarkManual: (params: {
     studentId: string;
     dateKey: string;
@@ -59,6 +60,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
   sessions,
   config,
   operatorRole,
+  assignedClasses,
   onMarkManual,
   onFinalizeSession,
   onCorrectAttendance,
@@ -67,6 +69,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
     () => getLocalDateKey(new Date(), config.timezone),
     [config.timezone]
   );
+  const canEdit = operatorRole === 'admin';
   const [dateKey, setDateKey] = useState<string>(todayKey);
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -95,12 +98,12 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
   const dayInfo = useMemo(() => isWorkingDay(dateKey, config), [dateKey, config]);
 
   const classOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(assignedClasses || []);
     for (const s of students) {
       set.add(parseClassSection(s.classGrade).classKey);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [students]);
+  }, [students, assignedClasses]);
 
   const recordByStudent = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
@@ -180,6 +183,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
   }, [rows, classFilter]);
 
   const handleQuickMark = async (studentId: string, status: AttendanceStatus) => {
+    if (!canEdit) return;
     setBusyStudentId(studentId);
     try {
       await onMarkManual({ studentId, dateKey, status });
@@ -189,7 +193,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
   };
 
   const handleConfirmFinalize = async () => {
-    if (classFilter === 'ALL') return;
+    if (!canEdit || classFilter === 'ALL') return;
     setIsFinalizing(true);
     try {
       const ok = await onFinalizeSession({
@@ -210,7 +214,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
 
   const handleSubmitCorrection = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!correctionTarget) return;
+    if (!canEdit || !correctionTarget) return;
     const clean = correctionReason.trim();
     if (clean.length < 4) {
       setCorrectionError('Enter an audit reason of at least 4 characters.');
@@ -253,7 +257,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
             aria-label="Filter by class and section"
             className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
           >
-            <option value="ALL">All Classes ({classOptions.length})</option>
+            <option value="ALL">{assignedClasses ? 'My Assigned Classes' : 'All Classes'} ({classOptions.length})</option>
             {classOptions.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -293,7 +297,9 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
             Present: {classSummary.present} · Late: {classSummary.late} · Absent: {classSummary.absent} · Leave: {classSummary.leave} · Not marked: {classSummary.notMarked}
           </span>
 
-          {classFilter !== 'ALL' && activeClassSession?.status === 'finalized' ? (
+          {!canEdit ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#536477]"><Lock className="w-3.5 h-3.5" aria-hidden="true" /> Read only · Scan QR to mark attendance</span>
+          ) : classFilter !== 'ALL' && activeClassSession?.status === 'finalized' ? (
             <span className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#25845A] bg-[#F2F9F5] border border-[#C6E5D4] rounded-lg whitespace-nowrap shrink-0">
               <Lock className="w-3.5 h-3.5" />
               <span>Session Finalized</span>
@@ -336,14 +342,14 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                 <th className="py-2.5 px-4">Status</th>
                 <th className="py-2.5 px-4">Time</th>
                 <th className="py-2.5 px-4">Source</th>
-                <th className="py-2.5 px-4 text-right">Actions</th>
+                {canEdit && <th className="py-2.5 px-4 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3E7EB] text-xs">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 px-4 text-center text-[#75808C]">
-                    No students match the current date/class/status filters.
+                  <td colSpan={canEdit ? 7 : 6} className="py-10 px-4 text-center text-[#75808C]">
+                    {assignedClasses && students.length === 0 ? 'No roster students available for your assigned class. Ask your school administrator to check the class roster.' : 'No students match the current date/class/status filters.'}
                   </td>
                 </tr>
               ) : (
@@ -372,7 +378,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                       <td data-label="Source" className="py-2.5 px-4 text-[#75808C] uppercase text-[11px]">
                         {record ? record.source.replace(/_/g, ' ') : '—'}
                       </td>
-                      <td data-label="Actions" className="py-2.5 px-4 text-right whitespace-nowrap">
+                      {canEdit && <td data-label="Actions" className="py-2.5 px-4 text-right whitespace-nowrap">
                         {isFinalized ? (
                           canCorrectFinalized(operatorRole) ? (
                             <button
@@ -440,7 +446,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
                             )}
                           </div>
                         )}
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })
@@ -451,7 +457,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
       </div>
 
       {/* Explicit Finalize Class Session Modal */}
-      {finalizeOpen && (
+      {canEdit && finalizeOpen && (
         <div
           className="fixed inset-0 z-50 bg-[#202B38]/45 flex items-center justify-center p-4"
           role="dialog"
@@ -549,7 +555,7 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
       )}
 
       {/* Audited Correction Modal (Admin-only) */}
-      {correctionTarget && (
+      {canEdit && correctionTarget && (
         <div
           className="fixed inset-0 z-50 bg-[#202B38]/45 flex items-center justify-center p-4"
           role="dialog"

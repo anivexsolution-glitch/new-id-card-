@@ -3,6 +3,7 @@ import { ActiveNavTab, AuthenticatedUser, SchoolSettings, Student } from '../../
 import { hasValidStudentPhoto } from '../../utils/photoUtils';
 import {
   Menu,
+  CalendarCheck,
   Search,
   Bell,
   Plus,
@@ -178,19 +179,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, [students, isDemoMode]);
 
   return (
-    <header className="no-print min-h-[64px] bg-white border-b border-[#E3E7EB] px-2.5 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0 z-20">
+    <header className={`no-print min-h-[64px] bg-white border-b border-[#E3E7EB] px-2.5 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0 z-20 ${isTeacher ? 'teacher-flat-topbar' : ''}`}>
       {/* Left: Mobile Drawer Toggle + Breadcrumbs */}
       <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
+          className={`lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors ${isTeacher ? 'teacher-flat-logo' : ''}`}
         >
-          <Menu className="w-5 h-5" />
+          {isTeacher ? <CalendarCheck className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-5 h-5" />}
         </button>
 
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
+        {isTeacher ? <div className="teacher-flat-brand"><strong>ScholarCard Pro</strong><span>Teacher portal</span></div> : <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
           <span className="font-medium text-[#536477] whitespace-nowrap hidden lg:inline">
             {isTeacher
               ? 'SCHOLARCARD PRO'
@@ -206,7 +207,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 ? schoolSettings.schoolName || 'Attendance Workspace'
                 : sectionLabel}
           </span>
-        </nav>
+        </nav>}
       </div>
 
       {/* Right: Search, Notifications, Profile, Contextual Action */}
@@ -265,7 +266,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div
           role="group"
           aria-label="Text size controls"
-          className="inline-flex items-center h-[44px] rounded-lg border border-[#E3E7EB] bg-white overflow-hidden shrink-0"
+          className={`inline-flex items-center h-[44px] rounded-lg border border-[#E3E7EB] bg-white overflow-hidden shrink-0 ${isTeacher ? 'teacher-flat-type-size' : ''}`}
         >
           <button
             type="button"
@@ -366,7 +367,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={() => setShowProfileMenu((v) => !v)}
             aria-label="User Profile Menu"
-            className="flex items-center gap-2 h-9 px-2.5 rounded-lg border border-[#E3E7EB] bg-white hover:bg-[#F5F6F7] transition-colors"
+            className={`flex items-center gap-2 h-9 px-2.5 rounded-lg border border-[#E3E7EB] bg-white hover:bg-[#F5F6F7] transition-colors ${isTeacher ? 'teacher-flat-profile' : ''}`}
           >
             {currentUser?.photoURL ? (
               <img
@@ -377,7 +378,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               />
             ) : (
               <div className="w-6 h-6 rounded-md bg-[#24364B] text-white text-[11px] font-bold flex items-center justify-center uppercase">
-                {(currentUser?.displayName || currentUser?.email || currentUser?.phoneNumber || 'U').charAt(0)}
+                {isTeacher ? (currentUser?.displayName || currentUser?.email || 'U').split(/[\s._-]+/).filter(Boolean).slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase() : (currentUser?.displayName || currentUser?.email || currentUser?.phoneNumber || 'U').charAt(0)}
               </div>
             )}
             <span className="hidden xl:inline text-sm font-semibold text-[#202B38] max-w-[130px] truncate">

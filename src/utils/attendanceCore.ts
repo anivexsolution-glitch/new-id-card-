@@ -591,6 +591,7 @@ export function createAttendanceEngine(
       if (!canMarkAttendance(params.operator.role)) {
         return failScan('FORBIDDEN_ROLE', 'Your role does not permit recording attendance.');
       }
+      if (params.operator.role === 'teacher' && params.source !== 'qr_camera') { return failScan('FORBIDDEN_ROLE', 'Teachers must use the live QR camera.'); }
       if (params.operator.role === 'teacher' && params.operator.emailVerified === false) {
         return failScan('UNAUTHENTICATED', 'Verified email is required for teacher attendance access.');
       }
@@ -614,6 +615,7 @@ export function createAttendanceEngine(
               ? params.dateKey
               : getLocalDateKey(nowDate, config.timezone);
 
+          if (params.operator.role === 'teacher' && (dateKey !== getLocalDateKey(nowDate, config.timezone) || params.allowHolidayOverride)) { return failScan('FORBIDDEN_ROLE', 'Teachers can scan only today on a working day.'); }
           const tokenRec = await tx.getTokenRecord(parsed.value.token);
           if (!tokenRec) {
             return failScan('TOKEN_NOT_FOUND', 'Unknown QR card token. Not registered in this school.');
@@ -808,8 +810,8 @@ export function createAttendanceEngine(
       if (!params.ownerId || !params.operator?.uid) {
         return { ok: false, code: 'UNAUTHENTICATED', message: 'Authentication required.' };
       }
-      if (!canMarkAttendance(params.operator.role)) {
-        return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Role cannot mark attendance.' };
+      if (params.operator.role !== 'admin') {
+        return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Only the school administrator can manually mark attendance.' };
       }
       if (!isValidDateKey(params.dateKey)) {
         return { ok: false, code: 'INVALID_PAYLOAD', message: 'Invalid attendance date.' };
@@ -956,11 +958,11 @@ export function createAttendanceEngine(
       if (!params.ownerId || !params.operator?.uid) {
         return { ok: false, code: 'UNAUTHENTICATED', message: 'Authentication required.' };
       }
-      if (!canFinalizeSession(params.operator.role)) {
+      if (params.operator.role !== 'admin') {
         return {
           ok: false,
           code: 'FORBIDDEN_ROLE',
-          message: 'Only school admins or teachers can finalize a class attendance session.',
+          message: 'Only the school administrator can finalize a class attendance session.',
         };
       }
       if (!isValidDateKey(params.input.dateKey)) {

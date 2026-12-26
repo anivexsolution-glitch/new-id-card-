@@ -147,6 +147,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
     }
     setProcessingUid(member.uid);
     try {
+      await syncTeacherProjectionsCloud({ ownerId, schoolName, students, config, actor: operator });
       const res = await approveTeacherAndAssignClassesCloud({
         ownerId,
         teacherUid: member.uid,
@@ -275,6 +276,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
     if (!member || !assignClassKey) return;
     setIsAssigning(true);
     try {
+      await syncTeacherProjectionsCloud({ ownerId, schoolName, students, config, actor: operator });
       await assignClassTeacherCloud({
         ownerId,
         classKey: assignClassKey,

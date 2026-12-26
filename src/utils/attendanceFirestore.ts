@@ -431,6 +431,7 @@ export function createFirestoreTeacherAttendanceAdapter(
         const existingSessionIds = new Set<string>();
         const existingRecordIds = new Set<string>();
         const pendingWrites: Array<() => void> = [];
+        let scannedToken: string | null = null;
 
         const tx: AttendanceTransactionContext = {
           async getConfig(ownerId) {
@@ -443,6 +444,7 @@ export function createFirestoreTeacherAttendanceAdapter(
             return scheduleToConfig(ownerId, sched);
           },
           async getTokenRecord(token) {
+            scannedToken = token;
             const ref = doc(db, 'teacherQrTokens', token);
             const snap = await fsTx.get(ref);
             if (!snap.exists()) return null;
@@ -494,77 +496,23 @@ export function createFirestoreTeacherAttendanceAdapter(
             if (ownerId !== schoolOwnerId) return [];
             return ctx.records.filter((r) => r.dateKey === dateKey && r.classKey === classKey);
           },
-          putSession(session) {
-            const slug = session.classSlug || normalizeClassSlug(session.classKey);
-            const ref = doc(db, 'users', session.ownerId, 'attendanceSessions', session.id);
-            if (existingSessionIds.has(session.id)) {
-              pendingWrites.push(() => {
-                fsTx.update(ref, {
-                  classSlug: slug,
-                  status: session.status,
-                  isHoliday: session.isHoliday,
-                  holidayReason: String(session.holidayReason || '').slice(0, 160),
-                  finalizedAtIso: session.finalizedAtIso || '',
-                  finalizedByUid: session.finalizedByUid || '',
-                  finalizedByEmail: session.finalizedByEmail || '',
-                  presentCount: Math.max(0, Math.floor(session.presentCount)),
-                  lateCount: Math.max(0, Math.floor(session.lateCount)),
-                  absentCount: Math.max(0, Math.floor(session.absentCount)),
-                  leaveCount: Math.max(0, Math.floor(session.leaveCount)),
-                  totalStudents: Math.max(0, Math.floor(session.totalStudents)),
-                  updatedAt: serverTimestamp(),
-                });
-              });
-            } else {
-              pendingWrites.push(() => {
-                fsTx.set(ref, {
-                  id: session.id,
-                  ownerId: session.ownerId,
-                  dateKey: session.dateKey,
-                  classSlug: slug,
-                  classKey: String(session.classKey || 'Unassigned').slice(0, 80),
-                  className: String(session.className || 'Unassigned').slice(0, 60),
-                  section: String(session.section || '').slice(0, 40),
-                  timezone: String(session.timezone || DEFAULT_ATTENDANCE_TIMEZONE).slice(0, 64),
-                  status: session.status,
-                  isHoliday: Boolean(session.isHoliday),
-                  holidayReason: String(session.holidayReason || '').slice(0, 160),
-                  entryStartTime: String(session.entryStartTime || '07:30').slice(0, 8),
-                  lateCutoffTime: String(session.lateCutoffTime || '08:15').slice(0, 8),
-                  finalizedAtIso: session.finalizedAtIso || '',
-                  finalizedByUid: session.finalizedByUid || '',
-                  finalizedByEmail: session.finalizedByEmail || '',
-                  presentCount: Math.max(0, Math.floor(session.presentCount)),
-                  lateCount: Math.max(0, Math.floor(session.lateCount)),
-                  absentCount: Math.max(0, Math.floor(session.absentCount)),
-                  leaveCount: Math.max(0, Math.floor(session.leaveCount)),
-                  totalStudents: Math.max(0, Math.floor(session.totalStudents)),
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                });
-              });
-            }
+          putSession() {
+            // The administrator owns class session aggregates and finalization.
           },
           putRecord(record) {
             const slug = record.classSlug || normalizeClassSlug(record.classKey);
             const ref = doc(db, 'users', record.ownerId, 'attendanceRecords', record.id);
-            if (existingRecordIds.has(record.id)) {
-              pendingWrites.push(() => {
-                fsTx.update(ref, {
-                  classSlug: slug,
-                  status: record.status,
-                  source: 'manual',
-                  markedAtIso: record.markedAtIso,
-                  markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
-                  markedByUid: record.markedByUid,
-                  markedByEmail: String(record.markedByEmail || '').slice(0, 254),
-                  note: String(record.note || '').slice(0, 240),
-                  isCorrected: false,
-                  correctionCount: 0,
-                  updatedAt: serverTimestamp(),
-                });
+            if (existingRecordIds.has(record.id) || record.source !== 'qr_camera' || !scannedToken) {
+              throw new Error('Teacher attendance requires a new camera QR scan.');
+            }
+            const token = scannedToken;
+            pendingWrites.push(() => {
+              fsTx.set(doc(db, 'users', record.ownerId, 'teacherScanProofs', record.id), {
+                token, createdAt: serverTimestamp(),
               });
-            } else {
+            });
+            {
+
               pendingWrites.push(() => {
                 fsTx.set(ref, {
                   id: record.id,
@@ -593,9 +541,7 @@ export function createFirestoreTeacherAttendanceAdapter(
           },
           putAudit(log) {
             if (
-              log.action !== 'mark_qr' &&
-              log.action !== 'mark_manual' &&
-              log.action !== 'finalize_session'
+              log.action !== 'mark_qr'
             ) {
               return;
             }
@@ -2033,6 +1979,15 @@ export async function syncTeacherProjectionsCloud(params: {
     }
   });
 
+  // Remove stale projection rows without altering ID Maker student records or printed QR tokens.
+  const currentStudentIds = new Set(params.students.map(student => student.id));
+  const projectionDocs = await getDocs(query(
+    collection(db, 'users', params.ownerId, 'teacherRoster'),
+    where('ownerId', '==', params.ownerId)
+  ));
+  for (const item of projectionDocs.docs) {
+    if (!currentStudentIds.has(item.id)) ops.push(batch => batch.delete(item.ref));
+  }
   let qrMirrorCount = 0;
   for (const student of params.students) {
     const rosterEntry = projectStudentForTeacher(params.ownerId, student, includePhotos);

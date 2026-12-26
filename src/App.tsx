@@ -127,7 +127,7 @@ import {
   deleteAttendanceOperatorCloud,
   ensureOwnerOperatorRecord,
   fetchFreshAttendanceRecordsForOwner,
-  fetchFreshTeacherRecordsForClasses,
+  syncTeacherProjectionsCloud,
   lookupTeacherDirectoryCloud,
   requestTeacherJoinBySchoolCodeCloud,
   saveAttendanceConfigCloud,
@@ -782,6 +782,31 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser?.uid, schoolStatus, activeModule, teacherMode, isSuperAdminMode]);
 
+  const teacherProjectionSyncRef = useRef('');
+  useEffect(() => {
+    const uid = authUser?.uid;
+    if (!uid || teacherMode !== 'none' || activeModule !== 'attendance' || !studentsLoaded ||
+        !classAssignments.some(a => a.status === 'active') || schoolStatus !== 'active') return;
+    const signature = JSON.stringify([uid, schoolSettings.schoolName, students.map(s => [
+      s.id, s.name, s.classGrade, s.rollNo, s.idCardNumber, s.cardStatus, s.attendanceToken,
+      s.photoUrl
+    ]), attendanceConfig.timezone, attendanceConfig.workingDays, attendanceConfig.holidays,
+      attendanceConfig.entryStartTime, attendanceConfig.lateCutoffTime, attendanceConfig.includeTeacherPhotos]);
+    if (teacherProjectionSyncRef.current === signature) return;
+    const timer = window.setTimeout(() => {
+      teacherProjectionSyncRef.current = signature;
+      void syncTeacherProjectionsCloud({
+        ownerId: uid, schoolName: schoolSettings.schoolName, students, config: attendanceConfig,
+        actor: { uid, email: authUser?.email || 'owner@school', role: 'admin', emailVerified: true },
+      }).catch(error => {
+        teacherProjectionSyncRef.current = '';
+        triggerToast('Teacher roster sync failed. Retry in Teacher Assignments.', 'error');
+        console.warn('Teacher roster sync failed:', error);
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [authUser?.uid, authUser?.email, activeModule, teacherMode, schoolStatus, studentsLoaded, students, classAssignments, attendanceConfig, schoolSettings.schoolName]);
+
   const handleBackfillMissingTokens = async (sourceStudents?: Student[]) => {
     const uid = authUser?.uid;
     if (!uid || isBackfillingTokens) return;
@@ -1393,7 +1418,7 @@ export default function App() {
   };
 
   // Teacher-facing blanked-PII student projection & read-only schedule config
-  const teacherProjectedStudents: Student[] = teacherRoster.map(rosterEntryToStudent);
+  const teacherProjectedStudents: Student[] = teacherRoster.filter(row => assignedClassSlugs.includes(row.classSlug)).map(rosterEntryToStudent);
   const teacherReadOnlyConfig: AttendanceConfig = teacherSchedule
     ? {
         ...createDefaultAttendanceConfig(teacherSchoolOwnerId),
@@ -1477,20 +1502,14 @@ export default function App() {
   }): Promise<boolean> => {
     const uid = authUser?.uid;
     if (!uid) return false;
-    const engine = isTeacherPortal
-      ? createFirestoreTeacherAttendanceEngine(teacherSchoolOwnerId, teacherSchoolName, () => ({
-          roster: teacherRosterRef.current,
-          records: attendanceRecordsRef.current,
-          schedule: teacherScheduleRef.current,
-        }))
-      : createFirestoreAttendanceEngine(
-          () => ({
-            ownerId: uid,
-            students: studentsRef.current,
-            records: attendanceRecordsRef.current,
-          }),
-          schoolSettings.schoolName
-        );
+    if (currentOperatorRole !== 'admin' || isTeacherPortal) {
+      triggerToast('Only the school administrator can manually mark attendance.', 'error');
+      return false;
+    }
+    const engine = createFirestoreAttendanceEngine(
+      () => ({ ownerId: uid, students: studentsRef.current, records: attendanceRecordsRef.current }),
+      schoolSettings.schoolName
+    );
     try {
       const res = await engine.markManual({
         ownerId: isTeacherPortal ? teacherSchoolOwnerId : uid,
@@ -1517,38 +1536,10 @@ export default function App() {
     const uid = authUser?.uid;
     if (!uid) return false;
     try {
-      if (isTeacherPortal) {
-        const freshRecords = await fetchFreshTeacherRecordsForClasses(
-          teacherSchoolOwnerId,
-          assignedClassSlugs
-        );
-        const engine = createFirestoreTeacherAttendanceEngine(
-          teacherSchoolOwnerId,
-          teacherSchoolName,
-          () => ({
-            roster: teacherRosterRef.current,
-            records: freshRecords,
-            schedule: teacherScheduleRef.current,
-          })
-        );
-        const res = await engine.finalizeSession({
-          ownerId: teacherSchoolOwnerId,
-          operator: currentOperatorContext,
-          input,
-          overrideSchoolName: teacherSchoolName,
-        });
-        if (!res.ok) {
-          triggerToast(res.message, 'error');
-          return false;
-        }
-        triggerToast(
-          input.unmarkedAction === 'mark_absent'
-            ? `Finalized ${input.classKey} (${res.markedAbsentCount} marked absent).`
-            : `Finalized ${input.classKey} (unmarked kept uninferred).`
-        );
-        return true;
+      if (currentOperatorRole !== 'admin' || isTeacherPortal) {
+        triggerToast('Only the school administrator can finalize attendance.', 'error');
+        return false;
       }
-
       const freshRecords = await fetchFreshAttendanceRecordsForOwner(uid);
       const engine = createFirestoreAttendanceEngine(
         () => ({

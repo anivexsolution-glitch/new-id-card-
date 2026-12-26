@@ -324,14 +324,20 @@ async function run() {
     assert.equal(opFin.ok, false);
     if (!opFin.ok) assert.equal(opFin.code, 'FORBIDDEN_ROLE');
 
-    // Teacher finalizes Class 8 - A with keep_not_marked -> s2 MUST remain unrecorded
+    // Teacher denied finalization; admin finalizes Class 8 - A with keep_not_marked.
     const tFin = await engine.finalizeSession({
       ownerId: SCHOOL_A,
       operator: TEACHER_A,
       input: { dateKey: '2026-12-23', classKey: 'Class 8 - A', unmarkedAction: 'keep_not_marked' },
     });
-    assert.equal(tFin.ok, true);
-    if (tFin.ok) assert.equal(tFin.markedAbsentCount, 0);
+    assert.equal(tFin.ok, false);
+    if (!tFin.ok) assert.equal(tFin.code, 'FORBIDDEN_ROLE');
+    const adminFin = await engine.finalizeSession({
+      ownerId: SCHOOL_A, operator: ADMIN_A,
+      input: { dateKey: '2026-12-23', classKey: 'Class 8 - A', unmarkedAction: 'keep_not_marked' },
+    });
+    assert.equal(adminFin.ok, true);
+    if (adminFin.ok) assert.equal(adminFin.markedAbsentCount, 0);
     assert.equal(store.records.get(`${SCHOOL_A}::${makeRecordId('2026-12-23', 's2')}`), undefined);
 
     // Locked session rejects QR scan & manual mark

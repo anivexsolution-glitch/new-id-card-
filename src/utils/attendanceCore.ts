@@ -270,7 +270,7 @@ export function canMarkAttendance(role: AttendanceRole): boolean {
 }
 
 export function canFinalizeSession(role: AttendanceRole): boolean {
-  return role === 'admin' || role === 'teacher';
+  return role === 'admin';
 }
 
 export function canCorrectFinalized(role: AttendanceRole): boolean {
@@ -829,17 +829,6 @@ export function createAttendanceEngine(
 
         const { classKey, className, section } = parseClassSection(student.classGrade);
         const classSlug = normalizeClassSlug(classKey);
-        if (
-          params.operator.role === 'teacher' &&
-          params.operator.assignedClassSlugs !== undefined &&
-          !isTeacherAllowedForClass(params.operator, classSlug)
-        ) {
-          return {
-            ok: false,
-            code: 'FORBIDDEN_ROLE',
-            message: `You are not assigned as class teacher for ${classKey}.`,
-          };
-        }
         const sessionId = makeSessionId(params.dateKey, classKey);
         const recordId = makeRecordId(params.dateKey, student.id);
 
@@ -973,17 +962,6 @@ export function createAttendanceEngine(
       const nowIso = nowDate.toISOString();
       const { classKey, className, section } = parseClassSection(params.input.classKey);
       const classSlug = normalizeClassSlug(classKey);
-      if (
-        params.operator.role === 'teacher' &&
-        params.operator.assignedClassSlugs !== undefined &&
-        !isTeacherAllowedForClass(params.operator, classSlug)
-      ) {
-        return {
-          ok: false,
-          code: 'FORBIDDEN_ROLE',
-          message: `You are not assigned as class teacher for ${classKey}.`,
-        };
-      }
       const sessionId = makeSessionId(params.input.dateKey, classKey);
 
       return adapter.runAtomic(async (tx) => {

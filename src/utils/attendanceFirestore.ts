@@ -4,6 +4,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
+  getDocFromServer,
   limit,
   onSnapshot,
   query,
@@ -1941,16 +1943,39 @@ export async function lookupTeacherDirectoryCloud(
  * - /teacherQrTokens/{existingOpaqueToken} (mirrors existing tokens — ZERO rotation or writes to /attendanceTokens)
  * Chunks safely at <= 350 ops per writeBatch.
  */
-export async function syncTeacherProjectionsCloud(params: {
+type TeacherProjectionSync = {
   ownerId: string;
   schoolName: string;
   students: ReadonlyArray<Student>;
-  config: AttendanceConfig;
+  config?: AttendanceConfig;
   actor: AttendanceOperatorContext;
-}): Promise<{ rosterCount: number; qrMirrorCount: number }> {
-  const includePhotos = params.config.includeTeacherPhotos !== false;
+};
+type ProjectionSyncResult = { rosterCount: number; qrMirrorCount: number };
+const projectionSyncQueues = new Map<string, Promise<ProjectionSyncResult>>();
+
+export async function syncTeacherProjectionsCloud(params: TeacherProjectionSync): Promise<ProjectionSyncResult> {
+  const previous = projectionSyncQueues.get(params.ownerId);
+  const run = (previous ? previous.catch(() => undefined) : Promise.resolve()).then(() => syncTeacherProjectionsNow(params));
+  projectionSyncQueues.set(params.ownerId, run);
+  try { return await run; }
+  finally { if (projectionSyncQueues.get(params.ownerId) === run) projectionSyncQueues.delete(params.ownerId); }
+}
+
+async function syncTeacherProjectionsNow(params: TeacherProjectionSync): Promise<ProjectionSyncResult> {
+  // Read the full authoritative roster from server, not a potentially partial cached UI snapshot.
+  // Never remove any projection if this fetch fails.
+  const source = await getDocsFromServer(query(
+    collection(db, 'users', params.ownerId, 'students'),
+    where('ownerId', '==', params.ownerId)
+  ));
+  const students = source.docs.map(item => ({ ...item.data(), id: item.id }) as Student);
+  const storedConfig = await getDocFromServer(doc(db, 'users', params.ownerId, 'attendanceConfig', 'default'));
+  const config = storedConfig.exists()
+    ? stripTimestamps<AttendanceConfig>(storedConfig.data() as Record<string, unknown>)
+    : createDefaultAttendanceConfig(params.ownerId);
+  const includePhotos = config.includeTeacherPhotos !== false;
   const nowIso = new Date().toISOString();
-  const schedule = projectScheduleForTeacher(params.ownerId, params.schoolName, params.config);
+  const schedule = projectScheduleForTeacher(params.ownerId, params.schoolName, config);
 
   const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
 
@@ -1980,8 +2005,8 @@ export async function syncTeacherProjectionsCloud(params: {
   });
 
   // Remove stale projection rows without altering ID Maker student records or printed QR tokens.
-  const currentStudentIds = new Set(params.students.map(student => student.id));
-  const projectionDocs = await getDocs(query(
+  const currentStudentIds = new Set(students.map(student => student.id));
+  const projectionDocs = await getDocsFromServer(query(
     collection(db, 'users', params.ownerId, 'teacherRoster'),
     where('ownerId', '==', params.ownerId)
   ));
@@ -1989,14 +2014,14 @@ export async function syncTeacherProjectionsCloud(params: {
     if (!currentStudentIds.has(item.id)) ops.push(batch => batch.delete(item.ref));
   }
   let qrMirrorCount = 0;
-  for (const student of params.students) {
+  for (const student of students) {
     const rosterEntry = projectStudentForTeacher(params.ownerId, student, includePhotos);
     const rosterRef = doc(db, 'users', params.ownerId, 'teacherRoster', student.id);
-    const existingRoster = await getDoc(rosterRef);
+    const existingRoster = projectionDocs.docs.find(item => item.id === student.id);
     ops.push((batch) => {
-      if (existingRoster.exists()) {
+      if (existingRoster) {
         const { studentId: _sid, ownerId: _oid, ...mutable } = rosterEntry;
-        batch.update(rosterRef, { ...mutable, updatedAt: serverTimestamp() });
+        if (Object.entries(mutable).some(([key,value]) => existingRoster.data()[key] !== value)) batch.update(rosterRef, { ...mutable, updatedAt: serverTimestamp() });
       } else {
         batch.set(rosterRef, {
           ...rosterEntry,
@@ -2042,7 +2067,7 @@ export async function syncTeacherProjectionsCloud(params: {
       action: 'projection_synced',
       previousStatus: '',
       newStatus: 'synced',
-      reason: `Synced ${params.students.length} non-PII roster rows and ${qrMirrorCount} QR lookup mirrors (photos ${includePhotos ? 'on' : 'off'})`.slice(0, 240),
+      reason: `Synced ${students.length} non-PII roster rows and ${qrMirrorCount} QR lookup mirrors (photos ${includePhotos ? 'on' : 'off'})`.slice(0, 240),
       actorUid: params.actor.uid,
       actorEmail: params.actor.email.slice(0, 254),
       actorRole: params.actor.role,
@@ -2062,7 +2087,7 @@ export async function syncTeacherProjectionsCloud(params: {
     await batch.commit();
   }
 
-  return { rosterCount: params.students.length, qrMirrorCount };
+  return { rosterCount: students.length, qrMirrorCount };
 }
 
 /**

@@ -17,8 +17,8 @@ let browser;let checks=0;
 // Virtual camera fixture: a QR pattern rendered into a single looping YUV frame.
 // No webcam, production student data, or external network is involved.
 const fakeCamDir=mkdtempSync(join(tmpdir(),'scholarcard-qr-'));
-const fakeCamFile=join(fakeCamDir,'invalid-demo.y4m');
-const qr=QRCode.create('invalid-demo-token');const width=640,height=480;
+const fakeCamFile=join(fakeCamDir,'valid-demo.y4m');
+const testToken='Q'.repeat(43);const qr=QRCode.create('ANIVEX:ATTENDANCE:1:'+testToken);const width=640,height=480;
 const luminance=Buffer.alloc(width*height,235);const chroma=Buffer.alloc(width*height/2,128);
 const size=qr.modules.size, scale=10, left=Math.floor((width-size*scale)/2), top=Math.floor((height-size*scale)/2);
 for(let row=0;row<size;row++)for(let col=0;col<size;col++)if(qr.modules.get(row,col))for(let y=0;y<scale;y++)luminance.fill(16,(top+row*scale+y)*width+left+col*scale,(top+row*scale+y)*width+left+(col+1)*scale);
@@ -66,14 +66,12 @@ try {
  await b.goto(`${base}/platform-admin`);await wait(b.getByRole('heading',{name:'Access Denied'}));check('Ordinary school admin denied direct platform route');
  const t=await newPage({width:1280,height:850});await signIn(t,teacher,true);await t.locator('#teacher-join-school-code').fill('QA-101');await t.locator('#teacher-join-fullname').fill('Synthetic Teacher');await t.locator('#teacher-join-subject').fill('Math');await t.getByRole('button',{name:'Request to Join School'}).click();await wait(t.getByRole('button',{name:'Refresh Status'}));let member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();assert.equal(member.status,'pending');assert.equal((await db.doc('users/qa_school_b/teacherMemberships/qa_teacher').get()).exists,false);check('Teacher joins correct school and remains pending');
  // Synthetic class fixture, not sourced from any actual student record.
- const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',createdAt:now,updatedAt:now});
+ const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',attendanceToken:testToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
  await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByText(/Teacher Attendance Portal/).first());assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
- // Exercise the actual school administrator roster synchronization, required before a teacher can see student records.
- await a.getByRole('button',{name:'Sync Teacher Roster',exact:true}).click();
- await wait(a.getByText(/Synced 1 minimal roster records/));
+ // Roster must already exist without requiring the administrator to click Sync Teacher Roster.
  const projection=(await db.doc('users/qa_school_a/teacherRoster/qa_student').get()).data();
  assert.equal(projection.name,'Synthetic Student');assert.equal(projection.ownerId,'qa_school_a');assert.equal(projection.guardianPhone,undefined);
- check('School admin sync projects only the minimal assigned student roster');
+ check('Teacher assignment automatically projects the minimal student roster without a manual sync click');
  await a.setViewportSize({width:390,height:844});await assertMobileWidth(a,'school teacher assignment 390');await capture(a,'06-school-teacher-admin-mobile');
  // Check all teacher screens on a narrow portrait viewport as well as tablet.
  const teacherNav=t.getByRole('navigation',{name:'Attendance Module Tabs'});
@@ -98,9 +96,13 @@ try {
  assert.equal(await t.locator('input[type=date]').first().getAttribute('readonly'),'');
  await capture(t,'03-teacher-scanner-mobile');
  await t.getByRole('button',{name:'Start Camera',exact:true}).click();
- await wait(t.getByText(/Invalid|unrecognized|INVALID_PAYLOAD|INVALID_FORMAT|Rejected/i).last());
+ let cameraRecord;
+ for(let n=0;n<60;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();cameraRecord=records.docs.find(x=>x.data().studentId==='qa_student'&&x.data().source==='qr_camera');if(cameraRecord)break;await new Promise(r=>setTimeout(r,300));}
+ assert.ok(cameraRecord,'valid virtual-camera QR did not persist in Firestore');
+ assert.ok(['present','late'].includes(cameraRecord.data().status));
+ assert.equal((await db.doc('users/qa_school_a/teacherScanProofs/'+cameraRecord.id).get()).data().token,testToken);
  await t.getByRole('button',{name:'Stop Camera',exact:true}).click();
- check('Teacher scanner is camera-only and rejects invalid QR through virtual camera');
+ check('Teacher camera-only virtual QR persists one verified attendance record and secret proof');
  await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(t.getByText('Synthetic Student',{exact:true}).first());
  // A record in another same-school class must remain invisible to this teacher.

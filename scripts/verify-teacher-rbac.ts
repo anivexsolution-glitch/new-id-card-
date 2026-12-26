@@ -321,6 +321,10 @@ async function main() {
   });
   assert(scanOwn.ok && scanOwn.status === 'present', 'Assigned teacher can scan QR for own class (8-A)');
 
+  const noManualQR = await engine.scanQr({ ownerId: schoolA, operator: teacher8A, rawPayload: encodeAttendanceQrPayload(tokA1), source: 'qr_manual', dateKey: '2026-12-07' });
+  assert(!noManualQR.ok && noManualQR.code === 'FORBIDDEN_ROLE', 'Teacher denied typed QR tokens');
+  const noPastScan = await engine.scanQr({ ownerId: schoolA, operator: teacher8A, rawPayload: encodeAttendanceQrPayload(tokA1), source: 'qr_camera', dateKey: '2026-12-06' });
+  assert(!noPastScan.ok && noPastScan.code === 'FORBIDDEN_ROLE', 'Teacher denied non-current date');
   const scanOtherClass = await engine.scanQr({
     ownerId: schoolA,
     operator: teacher8A,
@@ -360,7 +364,7 @@ async function main() {
     operator: teacher8A,
     input: { dateKey: '2026-12-07', classKey: 'Class 8 - A', unmarkedAction: 'keep_not_marked' },
   });
-  assert(finalizeOwn.ok, 'Teacher CAN finalize own assigned class (8-A)');
+  assert(!finalizeOwn.ok && finalizeOwn.code === 'FORBIDDEN_ROLE', 'Teacher DENIED finalizing even own assigned class (8-A)');
 
   const editFinalizedTeacher = await engine.markManual({
     ownerId: schoolA,
@@ -369,7 +373,7 @@ async function main() {
     dateKey: '2026-12-07',
     status: 'absent',
   });
-  assert(!editFinalizedTeacher.ok && editFinalizedTeacher.code === 'SESSION_FINALIZED', 'Teacher DENIED editing finalized session');
+  assert(!editFinalizedTeacher.ok && editFinalizedTeacher.code === 'FORBIDDEN_ROLE', 'Teacher DENIED editing finalized session');
 
   const correctByTeacher = await engine.correctAttendance({
     ownerId: schoolA,
@@ -619,7 +623,7 @@ async function main() {
   assert(rules.includes('match /teacherDirectory/{teacherUid}') && rules.includes('allow list: if false;'), 'teacherDirectory is non-listable');
   assert(rules.includes('match /teacherQrTokens/{token}') && rules.includes('allow list: if false;'), 'teacherQrTokens is non-listable');
   assert(rules.includes('match /teacherSchedule/{scheduleId}') && rules.includes('allow list: if false;'), 'teacherSchedule is non-listable');
-  assert(rules.includes("incoming().source != 'correction'"), 'Teachers blocked from correction writes in firestore.rules');
+  assert(rules.includes('validTeacherScanProof(userId, recordId, incoming())'), 'Teachers blocked from correction writes in firestore.rules');
   assert(rules.includes("incoming().role == 'teacher'"), 'Teacher membership role hardcoded to teacher in firestore.rules');
   assert(rules.includes("match /attendanceConfig/{configId}") && rules.includes("allow get: if isVerifiedOwner(userId)"), 'attendanceConfig remains strictly owner-only');
   assert(rules.includes("match /students/{studentId}") && rules.includes("allow list: if isVerifiedOwner(userId)"), 'Master /students collection remains strictly owner-only');

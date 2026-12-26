@@ -785,8 +785,10 @@ export default function App() {
   const teacherProjectionSyncRef = useRef('');
   useEffect(() => {
     const uid = authUser?.uid;
-    if (!uid || teacherMode !== 'none' || activeModule !== 'attendance' || !studentsLoaded ||
-        !classAssignments.some(a => a.status === 'active') || schoolStatus !== 'active') return;
+    if (!uid || teacherMode !== 'none' || !studentsLoaded || schoolStatus !== 'active') return;
+    const attendanceOpen = activeModule === 'attendance' && classAssignments.some(a => a.status === 'active');
+    const idMakerSync = activeModule === 'id_maker' && schoolSummary?.enabledModules.attendance === true;
+    if (!attendanceOpen && !idMakerSync) return;
     const signature = JSON.stringify([uid, schoolSettings.schoolName, students.map(s => [
       s.id, s.name, s.classGrade, s.rollNo, s.idCardNumber, s.cardStatus, s.attendanceToken,
       s.photoUrl
@@ -805,7 +807,7 @@ export default function App() {
       });
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [authUser?.uid, authUser?.email, activeModule, teacherMode, schoolStatus, studentsLoaded, students, classAssignments, attendanceConfig, schoolSettings.schoolName]);
+  }, [authUser?.uid, authUser?.email, activeModule, teacherMode, schoolStatus, studentsLoaded, students, classAssignments, attendanceConfig, schoolSettings.schoolName, schoolSummary?.enabledModules.attendance]);
 
   const handleBackfillMissingTokens = async (sourceStudents?: Student[]) => {
     const uid = authUser?.uid;

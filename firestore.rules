@@ -213,6 +213,7 @@ service cloud.firestore {
       let token = proof.data.token;
       let mirror = get(/databases/$(database)/documents/teacherQrTokens/$(token));
       let roster = get(/databases/$(database)/documents/users/$(ownerId)/teacherRoster/$(data.studentId));
+      let master = get(/databases/$(database)/documents/users/$(ownerId)/students/$(data.studentId));
       let session = /databases/$(database)/documents/users/$(ownerId)/attendanceSessions/$(data.sessionId);
       return proof.data.createdAt == request.time
         && isValidAttendanceToken(token)
@@ -221,6 +222,8 @@ service cloud.firestore {
         && roster.data.ownerId == ownerId && roster.data.studentId == data.studentId
         && roster.data.classSlug == data.classSlug && roster.data.cardStatus == 'active'
         && roster.data.tokenStatus == 'active'
+        && master.data.ownerId == ownerId && master.data.attendanceToken == token
+        && (!('cardStatus' in master.data) || master.data.cardStatus == 'active')
         && data.source == 'qr_camera' && data.status in ['present', 'late']
         && data.isCorrected == false && data.correctionCount == 0 && data.note == ''
         && teacherToday(data.dateKey)
@@ -963,7 +966,7 @@ service cloud.firestore {
           (isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid)
           || (resource.data.ownerId == userId && ('classSlug' in resource.data) && isAssignedTeacherForClass(userId, resource.data.classSlug))
         );
-        allow create: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')
+        allow create: if isVerifiedOwner(userId) && isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')
           && isValidId(recordId)
           && incoming().keys().hasAll([
             'id', 'ownerId', 'studentId', 'sessionId', 'dateKey',
@@ -998,14 +1001,38 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && hasParentUser(userId)
-          && (
-            (isVerifiedOwner(userId) && exists(/databases/$(database)/documents/users/$(userId)/students/$(incoming().studentId)))
-            || (
-              ('classSlug' in incoming())
-              && isAssignedTeacherForClass(userId, incoming().classSlug)
-              && validTeacherScanProof(userId, recordId, incoming())
-            )
-          );
+          && isVerifiedOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId)/students/$(incoming().studentId));
+
+        // Separate teacher rule avoids duplicating the full owner policy and
+        // Firestore's 1000-expression evaluation ceiling.
+        allow create: if incoming().source == 'qr_camera'
+          && isValidId(recordId)
+          && incoming().keys().hasAll([
+            'id', 'ownerId', 'studentId', 'sessionId', 'dateKey', 'classSlug',
+            'classKey', 'className', 'section', 'status', 'source', 'markedAtIso',
+            'markedTimeLocal', 'markedByUid', 'markedByEmail', 'note',
+            'isCorrected', 'correctionCount', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'ownerId', 'studentId', 'sessionId', 'dateKey', 'classSlug',
+            'classKey', 'className', 'section', 'status', 'source', 'markedAtIso',
+            'markedTimeLocal', 'markedByUid', 'markedByEmail', 'note',
+            'isCorrected', 'correctionCount', 'createdAt', 'updatedAt'
+          ])
+          && incoming().id == recordId && incoming().ownerId == userId
+          && isValidId(incoming().studentId) && isValidId(incoming().sessionId)
+          && incoming().dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().classKey is string && incoming().classKey.size() <= 80
+          && incoming().className is string && incoming().className.size() <= 60
+          && incoming().section is string && incoming().section.size() <= 40
+          && incoming().markedAtIso is string && incoming().markedAtIso.size() <= 64
+          && incoming().markedTimeLocal is string && incoming().markedTimeLocal.size() <= 16
+          && incoming().markedByUid == request.auth.uid
+          && incoming().markedByEmail == request.auth.token.email
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time
+          && isAssignedTeacherForClass(userId, incoming().classSlug)
+          && validTeacherScanProof(userId, recordId, incoming());
         allow update: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')
           && isValidId(recordId)
           && incoming().id == existing().id

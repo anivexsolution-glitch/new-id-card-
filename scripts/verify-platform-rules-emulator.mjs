@@ -31,6 +31,29 @@ try {
   for(const [coll,id] of [['attendanceSessions','ses_20261223_8_a'],['attendanceRecords','att_20261223_qa_student']]){assert.equal((await assertSucceeds(getDoc(doc(teacher,'users','school_a',coll,id)))).exists(),false);await assertFails(getDoc(doc(teacher,'users','school_b',coll,id)));await assertFails(getDoc(doc(newcomer,'users','school_a',coll,id)));}
   for(const [coll,id] of [['attendanceSessions','ses_20261223_8_b'],['attendanceRecords','att_20261223_other_student'],['attendanceRecords','att_20261224_other_student'],['attendanceRecords','att_20261223_unknown']])await assertFails(getDoc(doc(teacher,'users','school_a',coll,id)));
  });
+ await test('Teacher QR-only rules: valid atomic secret proof, direct manual/forged/duplicate/foreign writes denied',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-',''), token='A'.repeat(43), foreign='B'.repeat(43);
+  const ref=(db,coll,id)=>doc(db,'users','school_a',coll,id);
+  const student='qr_student', sid='ses_'+compact+'_8_a', rid='att_'+compact+'_'+student;
+  await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(doc(d,'users','school_a'),{uid:'school_a'});await setDoc(ref(d,'teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug:'8_a',cardStatus:'active',tokenStatus:'active'});await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug:'8_a',status:'active'});await setDoc(doc(d,'teacherQrTokens',foreign),{ownerId:'school_b',studentId:student,classSlug:'8_a',status:'active'});await setDoc(ref(d,'students',student),{ownerId:'school_a',id:student,attendanceToken:token,cardStatus:'active'});});
+  const record={id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug:'8_a',classKey:'8 - A',className:'8',section:'A',status:'present',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'08:00:00',markedByUid:'teacher_a',markedByEmail:'teacher_a@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const attempt=(qr,changes={})=>{const batch=writeBatch(teacher);batch.set(ref(teacher,'attendanceRecords',rid),{...record,...changes});batch.set(ref(teacher,'teacherScanProofs',rid),{token:qr,createdAt:serverTimestamp()});return batch.commit()};
+  await assertFails(setDoc(ref(teacher,'attendanceRecords',rid),record));
+  await assertFails(attempt(token,{source:'manual'}));
+  await assertFails(attempt(token,{status:'absent'}));
+  await assertFails(attempt(token,{dateKey:'2020-01-01'}));
+  await assertFails(attempt(foreign));
+  await assertFails(attempt('C'.repeat(43)));
+  await assertFails(attempt(token,{studentId:'other_student'}));
+  await assertSucceeds(attempt(token));
+  await assertFails(attempt(token));
+  await assertFails(getDoc(ref(teacher,'teacherScanProofs',rid)));
+  await assertFails(updateDoc(ref(teacher,'attendanceRecords',rid),{status:'absent',source:'manual',updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(ref(teacher,'attendanceSessions',sid),{id:sid,status:'finalized'}));
+  await assertSucceeds(updateDoc(ref(a,'attendanceRecords',rid),{status:'absent',source:'manual',markedByUid:'school_a',markedByEmail:'school_a@qa.example',updatedAt:serverTimestamp()}));
+  assert.equal((await getDoc(ref(teacher,'attendanceRecords',rid))).data().status,'absent');
+ });
  await test('Disabled module blocks direct Firestore reads',async()=>{await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(doc(d,'users','school_a'),{uid:'school_a'});await setDoc(doc(d,'users','school_a','customTemplates','qa'),{ownerId:'school_a'});await setDoc(doc(d,'users','school_a','attendanceConfig','default'),{ownerId:'school_a'});await updateDoc(doc(d,'schoolSummaries','school_a'),{enabledModules:{idMaker:false,attendance:false}})});await assertFails(getDoc(doc(a,'users','school_a','customTemplates','qa')));await assertFails(getDoc(doc(a,'users','school_a','attendanceConfig','default')));});
  await test('Suspended school keeps own billing and notices, not workspace',async()=>{await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'schoolSummaries','school_a'),{status:'suspended'}));await assertSucceeds(getDoc(bill(a)));await assertSucceeds(getDoc(notice(a,'school_a','notice1')));await assertFails(getDocs(collection(a,'users','school_a','students')));});
  console.log(`PASS ${count} platform Firestore emulator test groups.`);

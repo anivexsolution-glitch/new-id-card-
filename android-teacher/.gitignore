@@ -1,4 +1,6 @@
 build-*/
+.gradle/
+app/build/
 out/
 *.apk
 *.p12

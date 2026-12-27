@@ -1950,7 +1950,7 @@ type TeacherProjectionSync = {
   config?: AttendanceConfig;
   actor: AttendanceOperatorContext;
 };
-type ProjectionSyncResult = { rosterCount: number; qrMirrorCount: number };
+type ProjectionSyncResult = { rosterCount: number; qrMirrorCount: number; removedRosterCount: number };
 const projectionSyncQueues = new Map<string, Promise<ProjectionSyncResult>>();
 
 export async function syncTeacherProjectionsCloud(params: TeacherProjectionSync): Promise<ProjectionSyncResult> {
@@ -2010,8 +2010,10 @@ async function syncTeacherProjectionsNow(params: TeacherProjectionSync): Promise
     collection(db, 'users', params.ownerId, 'teacherRoster'),
     where('ownerId', '==', params.ownerId)
   ));
-  for (const item of projectionDocs.docs) {
-    if (!currentStudentIds.has(item.id)) ops.push(batch => batch.delete(item.ref));
+  const staleProjectionDocs = projectionDocs.docs.filter(item => !currentStudentIds.has(item.id));
+  const removedRosterCount = staleProjectionDocs.length;
+  for (const item of staleProjectionDocs) {
+    ops.push(batch => batch.delete(item.ref));
   }
   let qrMirrorCount = 0;
   for (const student of students) {
@@ -2067,7 +2069,7 @@ async function syncTeacherProjectionsNow(params: TeacherProjectionSync): Promise
       action: 'projection_synced',
       previousStatus: '',
       newStatus: 'synced',
-      reason: `Synced ${students.length} non-PII roster rows and ${qrMirrorCount} QR lookup mirrors (photos ${includePhotos ? 'on' : 'off'})`.slice(0, 240),
+      reason: `Synced ${students.length} non-PII roster rows, removed ${removedRosterCount} stale rows, and ${qrMirrorCount} QR lookup mirrors (photos ${includePhotos ? 'on' : 'off'})`.slice(0, 240),
       actorUid: params.actor.uid,
       actorEmail: params.actor.email.slice(0, 254),
       actorRole: params.actor.role,
@@ -2087,7 +2089,7 @@ async function syncTeacherProjectionsNow(params: TeacherProjectionSync): Promise
     await batch.commit();
   }
 
-  return { rosterCount: students.length, qrMirrorCount };
+  return { rosterCount: students.length, qrMirrorCount, removedRosterCount };
 }
 
 /**

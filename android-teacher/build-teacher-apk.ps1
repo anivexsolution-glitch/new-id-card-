@@ -9,13 +9,19 @@ Set-StrictMode -Version Latest
 function Invoke-Checked { param([string]$Exe,[string[]]$Arguments) & $Exe @Arguments; if($LASTEXITCODE -ne 0){throw "Build tool exited $LASTEXITCODE : $Exe"} }
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Tools = Join-Path $AndroidSdk "build-tools/$BuildToolsVersion"
-$Jar = Join-Path $AndroidSdk "platforms/$CompilePlatform/android.jar"
-if (!(Test-Path $Jar) -or !(Test-Path (Join-Path $Tools 'aapt2.exe'))) { throw 'Install Android SDK platform and build tools before building.' }
+if (!(Test-Path (Join-Path $AndroidSdk "platforms/$CompilePlatform/android.jar")) -or !(Test-Path (Join-Path $Tools 'apksigner.bat'))) { throw 'Install Android SDK platform 36.1 and Build Tools 36.0.0 before building.' }
 $Work = Join-Path $PSScriptRoot ("build-" + [guid]::NewGuid().ToString('N'))
-$Assets = Join-Path $Work 'assets/www'; $Frontend = Join-Path $Work 'frontend'; $Classes = Join-Path $Work 'classes'; $Dex = Join-Path $Work 'dex'
-New-Item -ItemType Directory -Path $Assets,$Classes,$Dex,$OutputDirectory -Force | Out-Null
+$GeneratedAssetsRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'app/build/generated/teacher-assets'))
+$ExpectedRoot = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') + '\'
+if (!$GeneratedAssetsRoot.StartsWith($ExpectedRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Generated asset directory escaped the Android project.' }
+if (Test-Path $GeneratedAssetsRoot) { Remove-Item -LiteralPath $GeneratedAssetsRoot -Recurse -Force }
+$Assets = Join-Path $GeneratedAssetsRoot 'www'; $Frontend = Join-Path $Work 'frontend'
+New-Item -ItemType Directory -Path $Assets,$Frontend,$OutputDirectory -Force | Out-Null
 $OriginalFlag = $env:VITE_TEACHER_ANDROID
 $OriginalEmulatorFlag = $env:VITE_LOCAL_EMULATOR
+$OriginalAndroidHome = $env:ANDROID_HOME
+$OriginalAndroidSdkRoot = $env:ANDROID_SDK_ROOT
+$OriginalSigningStore = $env:SCHOLARCARD_ANDROID_KEYSTORE
 try {
   Push-Location $Repo
   try {
@@ -37,18 +43,6 @@ try {
   $text=$text -replace '(?m)^\s*<link[^>]*https://fonts\.g(?:oogleapis|static)\.com[^>]*>\s*',''
   [IO.File]::WriteAllText($html,$text,[Text.UTF8Encoding]::new($false))
 
-  $resZip=Join-Path $Work 'res.zip'
-  Invoke-Checked (Join-Path $Tools 'aapt2.exe') @('compile','--dir',(Join-Path $PSScriptRoot 'res'),'-o',$resZip)
-  $unsigned=Join-Path $Work 'unsigned.apk'
-  Invoke-Checked (Join-Path $Tools 'aapt2.exe') @('link','--manifest',(Join-Path $PSScriptRoot 'AndroidManifest.xml'),'-I',$Jar,'--min-sdk-version','26','--target-sdk-version','36','--version-code','1','--version-name','1.0.0','-o',$unsigned,$resZip)
-  $source=Join-Path $PSScriptRoot 'src/com/anivex/scholarcard/teacher/MainActivity.java'
-  Invoke-Checked 'javac.exe' @('-encoding','UTF-8','-source','8','-target','8','-classpath',$Jar,'-d',$Classes,$source)
-  $classFiles=@(Get-ChildItem -LiteralPath $Classes -Filter '*.class' -File -Recurse | ForEach-Object FullName)
-  Invoke-Checked (Join-Path $Tools 'd8.bat') (@('--release','--min-api','26','--lib',$Jar,'--output',$Dex)+$classFiles)
-  Invoke-Checked 'jar.exe' @('-uf',$unsigned,'-C',$Dex,'classes.dex','-C',$Work,'assets')
-  $aligned=Join-Path $Work 'aligned.apk'
-  Invoke-Checked (Join-Path $Tools 'zipalign.exe') @('-p','-f','4',$unsigned,$aligned)
-
   # Dedicated project identity, stored outside Git with Windows DPAPI-encrypted password.
   $Signing=Join-Path $env:LOCALAPPDATA 'Anivex/ScholarCardTeacherSigning'
   New-Item -ItemType Directory -Path $Signing -Force | Out-Null
@@ -67,12 +61,24 @@ try {
     $secret=Get-Content -LiteralPath $PasswordFile | ConvertTo-SecureString
     $env:SCHOLARCARD_ANDROID_SIGN_PASS=[Net.NetworkCredential]::new('', $secret).Password
   }
-  $apk=Join-Path $OutputDirectory 'ScholarCard-Teacher-1.0.0.apk'
-  Invoke-Checked (Join-Path $Tools 'apksigner.bat') @('sign','--ks',$Keystore,'--ks-key-alias','scholarcardteacher','--ks-pass','env:SCHOLARCARD_ANDROID_SIGN_PASS','--key-pass','env:SCHOLARCARD_ANDROID_SIGN_PASS','--out',$apk,$aligned)
+  $env:ANDROID_HOME=$AndroidSdk
+  $env:ANDROID_SDK_ROOT=$AndroidSdk
+  $env:SCHOLARCARD_ANDROID_KEYSTORE=$Keystore
+  Push-Location $PSScriptRoot
+  try { Invoke-Checked (Join-Path $PSScriptRoot 'gradlew.bat') @('--no-daemon',':app:assembleRelease') }
+  finally { Pop-Location }
+  $apk=Join-Path $OutputDirectory 'ScholarCard-Teacher-1.0.1.apk'
+  $builtApk=Join-Path $PSScriptRoot 'app/build/outputs/apk/release/app-release.apk'
+  if (!(Test-Path $builtApk)) { throw 'Gradle completed without producing the teacher APK.' }
+  Copy-Item -LiteralPath $builtApk -Destination $apk -Force
   Invoke-Checked (Join-Path $Tools 'apksigner.bat') @('verify','--verbose','--print-certs',$apk)
   Invoke-Checked (Join-Path $Tools 'zipalign.exe') @('-c','4',$apk)
   Get-FileHash -LiteralPath $apk -Algorithm SHA256
   Write-Host "APK ready: $apk"
 } finally {
   Remove-Item Env:SCHOLARCARD_ANDROID_SIGN_PASS -ErrorAction SilentlyContinue
+  Remove-Item Env:SCHOLARCARD_ANDROID_KEYSTORE -ErrorAction SilentlyContinue
+  if ($null -eq $OriginalAndroidHome) { Remove-Item Env:ANDROID_HOME -ErrorAction SilentlyContinue } else { $env:ANDROID_HOME=$OriginalAndroidHome }
+  if ($null -eq $OriginalAndroidSdkRoot) { Remove-Item Env:ANDROID_SDK_ROOT -ErrorAction SilentlyContinue } else { $env:ANDROID_SDK_ROOT=$OriginalAndroidSdkRoot }
+  if ($null -eq $OriginalSigningStore) { Remove-Item Env:SCHOLARCARD_ANDROID_KEYSTORE -ErrorAction SilentlyContinue } else { $env:SCHOLARCARD_ANDROID_KEYSTORE=$OriginalSigningStore }
 }

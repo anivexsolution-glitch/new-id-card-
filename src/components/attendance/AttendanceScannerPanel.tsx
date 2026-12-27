@@ -137,6 +137,12 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
           allowHolidayOverride: !cameraOnly && allowHolidayOverride,
         });
         setLastResult(result);
+      } catch (err) {
+        setLastResult({
+          ok: false,
+          code: 'STORAGE_ERROR',
+          message: err instanceof Error ? err.message : 'Attendance could not be saved. Check your connection and try again.',
+        });
       } finally {
         isSubmittingRef.current = false;
         setIsProcessing(false);

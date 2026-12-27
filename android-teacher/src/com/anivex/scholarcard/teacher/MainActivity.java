@@ -21,11 +21,28 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import androidx.core.content.ContextCompat;
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Secure local HTTPS origin for packaged assets, no JS bridge or external browser navigation. */
 public final class MainActivity extends Activity {
@@ -34,6 +51,7 @@ public final class MainActivity extends Activity {
     private static final int CAMERA_REQUEST = 73;
     private WebView webView;
     private PermissionRequest pendingCamera;
+    private boolean googleSignInBusy;
     private final String[] cameraOnly = new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE };
 
     @Override public void onCreate(Bundle state) {
@@ -53,6 +71,7 @@ public final class MainActivity extends Activity {
                 return insets;
             });
         }
+        installGoogleSignInBridge();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -123,7 +142,109 @@ public final class MainActivity extends Activity {
         webView.setDownloadListener((url, userAgent, disposition, mimetype, length) ->
             Toast.makeText(this, "Downloads are disabled for teacher privacy.", Toast.LENGTH_SHORT).show());
         setContentView(webView);
+        webView.requestApplyInsets();
         webView.loadUrl(START);
+    }
+
+    private void installGoogleSignInBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(
+            webView,
+            "ScholarCardNativeGoogleSignIn",
+            Collections.singleton("https://" + HOST),
+            (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                if (!isMainFrame || view != webView || !isLocal(sourceOrigin)) return;
+                try {
+                    JSONObject request = new JSONObject(message.getData());
+                    String requestId = request.optString("id", "");
+                    if (!requestId.matches("[A-Za-z0-9_-]{1,80}")) return;
+                    if (!"google_sign_in".equals(request.optString("type"))) {
+                        postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                        return;
+                    }
+                    beginGoogleSignIn(requestId, replyProxy);
+                } catch (JSONException ignored) {
+                    // Ignore malformed messages from the embedded page.
+                }
+            }
+        );
+    }
+
+    private void beginGoogleSignIn(String requestId, JavaScriptReplyProxy replyProxy) {
+        if (googleSignInBusy || isFinishing() || isDestroyed() || webView == null) {
+            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+            return;
+        }
+        String clientId;
+        try { clientId = getString(R.string.google_web_client_id).trim(); }
+        catch (Exception ignored) { clientId = ""; }
+        if (!clientId.matches("[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com")) {
+            postGoogleError(replyProxy, requestId, "GOOGLE_CONFIG_MISSING");
+            return;
+        }
+
+        googleSignInBusy = true;
+        try {
+            GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(clientId).build();
+            GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
+            CredentialManager.create(this).getCredentialAsync(
+                this,
+                request,
+                null,
+                ContextCompat.getMainExecutor(this),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override public void onResult(GetCredentialResponse response) {
+                        googleSignInBusy = false;
+                        if (isFinishing() || isDestroyed() || !isCurrentTrustedPage()) return;
+                        try {
+                            if (!(response.getCredential() instanceof CustomCredential)) {
+                                postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                                return;
+                            }
+                            CustomCredential credential = (CustomCredential) response.getCredential();
+                            if (!GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+                                postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                                return;
+                            }
+                            String idToken = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
+                            JSONObject payload = new JSONObject();
+                            payload.put("id", requestId);
+                            payload.put("ok", true);
+                            payload.put("idToken", idToken);
+                            replyProxy.postMessage(payload.toString());
+                        } catch (Exception ignored) {
+                            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                        }
+                    }
+
+                    @Override public void onError(GetCredentialException error) {
+                        googleSignInBusy = false;
+                        if (isFinishing() || isDestroyed() || !isCurrentTrustedPage()) return;
+                        String code = error instanceof GetCredentialCancellationException ? "GOOGLE_CANCELLED"
+                            : error instanceof NoCredentialException ? "GOOGLE_NO_CREDENTIAL" : "GOOGLE_UNAVAILABLE";
+                        postGoogleError(replyProxy, requestId, code);
+                    }
+                }
+            );
+        } catch (Exception ignored) {
+            googleSignInBusy = false;
+            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+        }
+    }
+
+    private void postGoogleError(JavaScriptReplyProxy replyProxy, String requestId, String code) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("id", requestId);
+            payload.put("ok", false);
+            payload.put("code", code);
+            replyProxy.postMessage(payload.toString());
+        } catch (Exception ignored) { }
+    }
+
+    private boolean isCurrentTrustedPage() {
+        if (webView == null || webView.getUrl() == null) return false;
+        return isLocal(Uri.parse(webView.getUrl()));
     }
 
     private static boolean isLocal(Uri url) {

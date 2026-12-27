@@ -15,6 +15,11 @@
   border-radius: 0.5rem;
   background: #fff;
 }
+.attendance-module-tabs > button { min-width: 0; overflow-wrap: anywhere; }
+.attendance-module-tabs > button span { min-width: 0; }
+@media screen and (min-width: 1280px) {
+  .attendance-module-tabs > button { flex: 1 1 9.5rem; }
+}
 .attendance-workspace :is(button, input, select, textarea, [tabindex]):focus-visible,
 .teacher-join :is(button, input, select, textarea):focus-visible,
 .attendance-hub button:focus-visible {
@@ -23,6 +28,10 @@
 }
 .attendance-mark-label, .attendance-scroll-hint { display: none; }
 @media screen and (max-width: 767px) {
+  .attendance-workspace { padding-inline: 0.75rem; }
+  .attendance-workspace .attendance-summary { gap: 0.375rem; }
+  .attendance-workspace .attendance-summary > div { min-height: 2.75rem; padding-inline: 0.4rem; }
+  .attendance-module-tabs > button { font-size: 0.8125rem; line-height: 1.2; }
   .attendance-workspace :is(button, select, input:not([type=checkbox]):not([type=radio]):not([type=file])),
   .teacher-join :is(button, select, input:not([type=checkbox]):not([type=radio]):not([type=file])) {
     min-block-size: 44px;

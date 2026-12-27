@@ -1,0 +1,72 @@
+plugins {
+    id 'com.android.application'
+}
+
+def appConfigFile = rootProject.file('../firebase-applet-config.json')
+def appConfig = new groovy.json.JsonSlurper().parse(appConfigFile)
+def googleWebClientId = (appConfig.oAuthClientId ?: '').toString().trim()
+if (!(googleWebClientId ==~ /[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com/)) {
+    throw new GradleException('Firebase config does not include a valid Google web client ID.')
+}
+
+def signingStore = System.getenv('SCHOLARCARD_ANDROID_KEYSTORE')
+def signingPassword = System.getenv('SCHOLARCARD_ANDROID_SIGN_PASS')
+
+android {
+    namespace 'com.anivex.scholarcard.teacher'
+    compileSdk 36
+    compileSdkMinor 1
+
+    buildFeatures {
+        resValues true
+    }
+
+    defaultConfig {
+        applicationId 'com.anivex.scholarcard.teacher'
+        minSdk 26
+        targetSdk 36
+        versionCode 2
+        versionName '1.0.1'
+        resValue 'string', 'google_web_client_id', googleWebClientId
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile '../AndroidManifest.xml'
+            java.srcDirs = ['../src']
+            res.srcDirs = ['../res']
+            assets.srcDirs = [layout.buildDirectory.dir('generated/teacher-assets').get().asFile]
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (signingStore && signingPassword) {
+                storeFile file(signingStore)
+                storePassword signingPassword
+                keyAlias 'scholarcardteacher'
+                keyPassword signingPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingStore && signingPassword) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+}

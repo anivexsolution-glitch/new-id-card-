@@ -2,15 +2,15 @@
 
 A separate native Android application for the existing ScholarCard Pro tenant
 and approved teacher portal. Package: `com.anivex.scholarcard.teacher`.
-Android 8.0 (API 26) minimum, target API 36, version 1.0.0.
+Android 8.0 (API 26) minimum, target API 36, version 1.0.1.
 
 ## Authentication and data
 
-- Verified teacher email/password only. A teacher must be approved by a school
+- A teacher can sign in with email/password or the native Android Google
+  Credential Manager flow. A teacher must be approved by a school
   administrator and assigned a class before their attendance portal opens.
-- Existing accounts that used Google can use the existing password-reset
-  flow for password login when this is supported by their Firebase account.
-  Google OAuth popups are not supported in the embedded browser.
+- Google sign-in returns an ID token to Firebase Authentication through a
+  WebView message channel restricted to the local app origin and main frame.
 - Teachers scan student QR using the live device camera; roster and reports
   are read-only and class scoped. Manual QR fallback, CSV and print export
   are not available in the Android teacher edition.
@@ -20,8 +20,8 @@ Android 8.0 (API 26) minimum, target API 36, version 1.0.0.
 
 ## Build on Windows
 
-Prerequisites: Node/npm and project dependencies, JDK (javac, jar, keytool),
-Android SDK Platform 36.1 and Build Tools 36.0.0.
+Prerequisites: Node/npm and project dependencies, JDK 25, Android SDK Platform
+36.1 and Build Tools 36.0.0. Gradle 9.1.0 is supplied by the project wrapper.
 
 From repository root:
 
@@ -32,9 +32,15 @@ npm ci
 
 The script compiles the teacher-only frontend with production Firebase
 configuration, packages only its relevant code/styles in an HTTPS local
-asset origin, compiles the Activity and resources, aligns the APK, and signs
-it using a dedicated local project signing identity. Output:
-`android-teacher/out/ScholarCard-Teacher-1.0.0.apk`.
+asset origin, builds the Activity with AndroidX Credential Manager and
+WebKit, aligns the APK, and signs it using the dedicated local project
+signing identity. Output:
+`android-teacher/out/ScholarCard-Teacher-1.0.1.apk`.
+
+For Google login to work on a device, register this package in the Firebase
+Android app settings and add the APK signing certificate SHA-1 to that app.
+Enable Google as a Firebase Authentication provider. The build uses the
+existing Firebase web OAuth client ID for Credential Manager.
 
 The private signing identity intentionally lives outside the repository
 under the Windows user's local app-data directory; its password is encrypted

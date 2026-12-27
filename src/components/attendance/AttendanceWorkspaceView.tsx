@@ -259,7 +259,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
       {/* Section Tabs */}
       <nav
         aria-label="Attendance Module Tabs"
-        className="no-print grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-stretch gap-2"
+        className="attendance-module-tabs no-print grid grid-cols-2 sm:grid-cols-3 items-stretch gap-2 xl:flex xl:flex-wrap"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -270,7 +270,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
               type="button"
               onClick={() => onSelectSection(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`inline-flex items-center justify-center lg:justify-start gap-2 min-h-11 px-2.5 py-2 text-sm font-semibold rounded-lg transition-colors text-center min-w-0 ${
+              className={`inline-flex items-center justify-center xl:justify-start gap-2 min-h-11 px-2.5 py-2 text-sm font-semibold rounded-lg transition-colors text-center min-w-0 ${
                 active
                   ? 'bg-[#24364B] text-white'
                   : 'bg-white border border-[#E3E7EB] text-[#536477] hover:bg-[#F5F6F7] hover:text-[#202B38]'

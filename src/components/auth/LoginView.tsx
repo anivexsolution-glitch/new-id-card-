@@ -9,6 +9,8 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../../firebase';
+import { TEACHER_ANDROID } from '../../teacherAndroid';
+import { isNativeGoogleSignInError, signInWithNativeGoogle } from '../../nativeGoogleSignIn';
 import { AuthenticatedUser, SchoolSettings } from '../../types';
 import {
   AlertCircle,
@@ -160,10 +162,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
     onSelectLoginIntent?.(selectedIntent);
     setIsGoogleLoading(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (TEACHER_ANDROID) {
+        await signInWithNativeGoogle(auth);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
     } catch (err: any) {
-      const mapped = mapFirebaseAuthError(err);
-      if (mapped) setErrorMsg(mapped);
+      const mapped = isNativeGoogleSignInError(err) ? err.message : mapFirebaseAuthError(err);
+      setErrorMsg(mapped);
       setIsGoogleLoading(false);
     }
   };
@@ -798,8 +804,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </button>
               </form>
 
-              {/* Native teacher edition uses email/password, not unsupported OAuth in embedded browser. */}
-              {!teacherOnly && <>
+              {/* Teacher APK uses native Credential Manager; web keeps Firebase popup sign-in. */}
+              {(!teacherOnly || TEACHER_ANDROID) && <>
               <div className="relative flex items-center py-0.5">
                 <div className="flex-grow border-t border-[#E3E7EB]" />
                 <span className="shrink-0 mx-3 text-[10px] font-medium text-[#75808C] uppercase tracking-wider">
@@ -845,7 +851,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 )}
               </button>
               </>}
-              {teacherOnly && <p className="text-xs text-[#536477]">Use your verified teacher email and password. If you previously signed in with Google, use Forgot Password to set up password sign-in for the same account.</p>}
+              {teacherOnly && <p className="text-xs text-[#536477]">{TEACHER_ANDROID ? 'Sign in with Google or your verified teacher email and password.' : 'Use your verified teacher email and password. If you previously signed in with Google, use Forgot Password to set up password sign-in for the same account.'}</p>}
 
               <div className="pt-2 border-t border-[#E3E7EB] space-y-1.5 text-[11px] text-[#536477]">
                 <div className="flex items-start gap-2">

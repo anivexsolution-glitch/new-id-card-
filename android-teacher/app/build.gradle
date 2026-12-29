@@ -25,8 +25,8 @@ android {
         applicationId 'com.anivex.scholarcard.teacher'
         minSdk 26
         targetSdk 36
-        versionCode 3
-        versionName '1.0.2'
+        versionCode 4
+        versionName '1.0.3'
         resValue 'string', 'google_web_client_id', googleWebClientId
     }
 
@@ -69,4 +69,5 @@ dependencies {
     implementation 'androidx.credentials:credentials:1.6.0'
     implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
 }

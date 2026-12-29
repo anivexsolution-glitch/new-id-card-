@@ -37,7 +37,18 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialInterruptedException;
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException;
+import androidx.credentials.exceptions.GetCredentialUnsupportedException;
 import androidx.credentials.exceptions.NoCredentialException;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import java.io.ByteArrayInputStream;
@@ -54,22 +65,27 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START = "https://" + HOST + "/index.html";
     private static final int CAMERA_REQUEST = 73;
+    private static final int GOOGLE_SIGN_IN_REQUEST = 74;
     private WebView webView;
     private PermissionRequest pendingCamera;
     private boolean googleSignInBusy;
+    private String pendingGoogleRequestId;
+    private JavaScriptReplyProxy pendingGoogleReply;
+    private String pendingGoogleClientId;
+    private int googleCredentialAttempt;
     private final String[] cameraOnly = new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-        getWindow().setStatusBarColor(Color.WHITE);
-        getWindow().setNavigationBarColor(Color.WHITE);
+        getWindow().setStatusBarColor(Color.parseColor("#F2F2F7"));
+        getWindow().setNavigationBarColor(Color.parseColor("#F2F2F7"));
         WindowInsetsControllerCompat barsController = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         barsController.setAppearanceLightStatusBars(true);
         barsController.setAppearanceLightNavigationBars(true);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.WHITE);
+        webView.setBackgroundColor(Color.parseColor("#F2F2F7"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         installGoogleSignInBridge();
 
@@ -142,7 +158,7 @@ public final class MainActivity extends Activity {
         webView.setDownloadListener((url, userAgent, disposition, mimetype, length) ->
             Toast.makeText(this, "Downloads are disabled for teacher privacy.", Toast.LENGTH_SHORT).show());
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(Color.parseColor("#F2F2F7"));
         root.setFitsSystemWindows(true);
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
@@ -173,7 +189,7 @@ public final class MainActivity extends Activity {
                         postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
                         return;
                     }
-                    beginGoogleSignIn(requestId, replyProxy);
+                    beginGoogleSignIn(requestId, replyProxy, 0);
                 } catch (JSONException ignored) {
                     // Ignore malformed messages from the embedded page.
                 }
@@ -181,40 +197,57 @@ public final class MainActivity extends Activity {
         );
     }
 
-    private void beginGoogleSignIn(String requestId, JavaScriptReplyProxy replyProxy) {
-        if (googleSignInBusy || isFinishing() || isDestroyed() || webView == null) {
-            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+    private void beginGoogleSignIn(String requestId, JavaScriptReplyProxy replyProxy, int attempt) {
+        if (attempt == 0 && (googleSignInBusy || isFinishing() || isDestroyed() || webView == null)) {
+            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE", "Google sign-in is already in progress.");
             return;
         }
-        String clientId;
-        try { clientId = getString(R.string.google_web_client_id).trim(); }
-        catch (Exception ignored) { clientId = ""; }
+        String resolvedClientId;
+        try { resolvedClientId = getString(R.string.google_web_client_id).trim(); }
+        catch (Exception ignored) { resolvedClientId = ""; }
+        final String clientId = resolvedClientId;
         if (!clientId.matches("[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com")) {
-            postGoogleError(replyProxy, requestId, "GOOGLE_CONFIG_MISSING");
+            postGoogleError(replyProxy, requestId, "GOOGLE_CONFIG_MISSING", "Google web client ID is missing from this APK.");
             return;
         }
 
         googleSignInBusy = true;
+        pendingGoogleRequestId = requestId;
+        pendingGoogleReply = replyProxy;
+        pendingGoogleClientId = clientId;
+        googleCredentialAttempt = attempt;
         try {
-            GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(clientId).build();
-            GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option).build();
+            GetCredentialRequest.Builder requestBuilder = new GetCredentialRequest.Builder();
+            if (attempt == 0) {
+                requestBuilder.addCredentialOption(new GetSignInWithGoogleOption.Builder(clientId).build());
+            } else {
+                requestBuilder.addCredentialOption(
+                    new GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(clientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                );
+            }
             CredentialManager.create(this).getCredentialAsync(
                 this,
-                request,
+                requestBuilder.build(),
                 null,
                 ContextCompat.getMainExecutor(this),
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override public void onResult(GetCredentialResponse response) {
-                        googleSignInBusy = false;
-                        if (isFinishing() || isDestroyed() || !isCurrentTrustedPage()) return;
+                        if (isFinishing() || isDestroyed() || !isCurrentTrustedPage()) {
+                            clearGoogleSignInState();
+                            return;
+                        }
                         try {
                             if (!(response.getCredential() instanceof CustomCredential)) {
-                                postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                                retryOrFailGoogle(requestId, replyProxy, attempt, "GOOGLE_UNAVAILABLE", "Google returned an unexpected credential.");
                                 return;
                             }
                             CustomCredential credential = (CustomCredential) response.getCredential();
                             if (!GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
-                                postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                                retryOrFailGoogle(requestId, replyProxy, attempt, "GOOGLE_UNAVAILABLE", "Google did not return an ID token credential.");
                                 return;
                             }
                             String idToken = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
@@ -223,34 +256,205 @@ public final class MainActivity extends Activity {
                             payload.put("ok", true);
                             payload.put("idToken", idToken);
                             replyProxy.postMessage(payload.toString());
-                        } catch (Exception ignored) {
-                            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+                            clearGoogleSignInState();
+                        } catch (Exception error) {
+                            retryOrFailGoogle(requestId, replyProxy, attempt, "GOOGLE_UNAVAILABLE", safeMessage(error));
                         }
                     }
 
                     @Override public void onError(GetCredentialException error) {
-                        googleSignInBusy = false;
-                        if (isFinishing() || isDestroyed() || !isCurrentTrustedPage()) return;
-                        String code = error instanceof GetCredentialCancellationException ? "GOOGLE_CANCELLED"
-                            : error instanceof NoCredentialException ? "GOOGLE_NO_CREDENTIAL" : "GOOGLE_UNAVAILABLE";
-                        postGoogleError(replyProxy, requestId, code);
+                        if (isFinishing() || isDestroyed()) {
+                            clearGoogleSignInState();
+                            return;
+                        }
+                        String classified = classifyCredentialError(error);
+                        String detail = credentialErrorDetail(error);
+                        boolean userCancelled = "GOOGLE_CANCELLED".equals(classified) && isExplicitUserCancel(detail);
+                        if (!userCancelled && attempt < 1) {
+                            beginGoogleSignIn(requestId, replyProxy, attempt + 1);
+                            return;
+                        }
+                        if (!userCancelled) {
+                            startLegacyGoogleSignIn(requestId, replyProxy, clientId, classified, detail);
+                            return;
+                        }
+                        clearGoogleSignInState();
+                        if (isCurrentTrustedPage()) postGoogleError(replyProxy, requestId, classified, detail);
                     }
                 }
             );
-        } catch (Exception ignored) {
-            googleSignInBusy = false;
-            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE");
+        } catch (Exception error) {
+            if (attempt < 1) {
+                beginGoogleSignIn(requestId, replyProxy, attempt + 1);
+                return;
+            }
+            startLegacyGoogleSignIn(requestId, replyProxy, clientId, "GOOGLE_UNAVAILABLE", safeMessage(error));
         }
     }
 
+    private void retryOrFailGoogle(String requestId, JavaScriptReplyProxy replyProxy, int attempt, String code, String detail) {
+        if (attempt < 1) {
+            beginGoogleSignIn(requestId, replyProxy, attempt + 1);
+            return;
+        }
+        startLegacyGoogleSignIn(requestId, replyProxy, pendingGoogleClientId, code, detail);
+    }
+
+    private void startLegacyGoogleSignIn(String requestId, JavaScriptReplyProxy replyProxy, String clientId, String fallbackCode, String fallbackDetail) {
+        try {
+            GoogleSignInOptions options = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(clientId)
+                .requestEmail()
+                .build();
+            GoogleSignInClient client = GoogleSignIn.getClient(this, options);
+            pendingGoogleRequestId = requestId;
+            pendingGoogleReply = replyProxy;
+            pendingGoogleClientId = clientId;
+            googleSignInBusy = true;
+            client.signOut().addOnCompleteListener(this, task -> {
+                try {
+                    startActivityForResult(client.getSignInIntent(), GOOGLE_SIGN_IN_REQUEST);
+                } catch (Exception error) {
+                    clearGoogleSignInState();
+                    if (isCurrentTrustedPage()) {
+                        postGoogleError(replyProxy, requestId, fallbackCode, firstNonEmpty(safeMessage(error), fallbackDetail));
+                    }
+                }
+            });
+        } catch (Exception error) {
+            clearGoogleSignInState();
+            if (isCurrentTrustedPage()) {
+                postGoogleError(replyProxy, requestId, fallbackCode, firstNonEmpty(safeMessage(error), fallbackDetail));
+            }
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != GOOGLE_SIGN_IN_REQUEST) return;
+        String requestId = pendingGoogleRequestId;
+        JavaScriptReplyProxy replyProxy = pendingGoogleReply;
+        clearGoogleSignInState();
+        if (requestId == null || replyProxy == null || isFinishing() || isDestroyed() || !isCurrentTrustedPage()) return;
+        try {
+            GoogleSignInAccount account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+            String idToken = account == null ? null : account.getIdToken();
+            if (idToken == null || idToken.isEmpty()) {
+                postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE", "Google did not return a sign-in credential.");
+                return;
+            }
+            JSONObject payload = new JSONObject();
+            payload.put("id", requestId);
+            payload.put("ok", true);
+            payload.put("idToken", idToken);
+            replyProxy.postMessage(payload.toString());
+        } catch (ApiException error) {
+            int status = error.getStatusCode();
+            if (status == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || status == CommonStatusCodes.CANCELED || resultCode == RESULT_CANCELED && data == null) {
+                postGoogleError(replyProxy, requestId, "GOOGLE_CANCELLED", "Google sign-in was cancelled.");
+                return;
+            }
+            if (status == CommonStatusCodes.DEVELOPER_ERROR || status == 10 || status == 12500 || status == GoogleSignInStatusCodes.SIGN_IN_FAILED) {
+                postGoogleError(
+                    replyProxy,
+                    requestId,
+                    "GOOGLE_DEVELOPER_ERROR",
+                    "Google Sign-In rejected this APK (status " + status + "). Register package com.anivex.scholarcard.teacher and this build's SHA-1 in Firebase Console, then try again."
+                );
+                return;
+            }
+            if (status == CommonStatusCodes.NETWORK_ERROR) {
+                postGoogleError(replyProxy, requestId, "GOOGLE_NETWORK", "Google sign-in could not reach Google Play services.");
+                return;
+            }
+            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE", "Google sign-in failed with status " + status + ".");
+        } catch (Exception error) {
+            postGoogleError(replyProxy, requestId, "GOOGLE_UNAVAILABLE", safeMessage(error));
+        }
+    }
+
+    private String classifyCredentialError(GetCredentialException error) {
+        String detail = credentialErrorDetail(error);
+        if (looksLikeConfigurationFailure(detail)
+            || error instanceof GetCredentialProviderConfigurationException
+            || error instanceof GetCredentialUnsupportedException) {
+            return "GOOGLE_CONFIG";
+        }
+        if (error instanceof NoCredentialException) return "GOOGLE_NO_CREDENTIAL";
+        if (error instanceof GetCredentialInterruptedException) return "GOOGLE_INTERRUPTED";
+        if (error instanceof GetCredentialCancellationException && !looksLikeConfigurationFailure(detail)) {
+            return "GOOGLE_CANCELLED";
+        }
+        return "GOOGLE_UNAVAILABLE";
+    }
+
+    private static boolean looksLikeConfigurationFailure(String detail) {
+        if (detail == null) return false;
+        String text = detail.toLowerCase();
+        return text.contains("developer")
+            || text.contains("10:")
+            || text.contains("12500")
+            || text.contains("28444")
+            || text.contains("[16]")
+            || text.contains(" 16:")
+            || text.contains("sha-1")
+            || text.contains("sha1")
+            || text.contains("not set up")
+            || text.contains("console is not")
+            || text.contains("cannot find a matching credential")
+            || text.contains("unregistered")
+            || text.contains("package name")
+            || text.contains("oauth");
+    }
+
+    private static boolean isExplicitUserCancel(String detail) {
+        if (detail == null) return false;
+        String text = detail.toLowerCase();
+        if (looksLikeConfigurationFailure(detail)) return false;
+        return text.contains("user cancelled")
+            || text.contains("user canceled")
+            || text.contains("cancelled by the user")
+            || text.contains("canceled by the user")
+            || text.contains("activity is cancelled")
+            || text.contains("activity is canceled");
+    }
+
+    private static String credentialErrorDetail(GetCredentialException error) {
+        String type = error.getType() == null ? error.getClass().getSimpleName() : error.getType();
+        String message = error.getMessage() == null ? "" : error.getMessage().trim();
+        return message.isEmpty() ? type : type + ": " + message;
+    }
+
     private void postGoogleError(JavaScriptReplyProxy replyProxy, String requestId, String code) {
+        postGoogleError(replyProxy, requestId, code, null);
+    }
+
+    private void postGoogleError(JavaScriptReplyProxy replyProxy, String requestId, String code, String message) {
         try {
             JSONObject payload = new JSONObject();
             payload.put("id", requestId);
             payload.put("ok", false);
             payload.put("code", code);
+            if (message != null && !message.trim().isEmpty()) payload.put("message", message.trim());
             replyProxy.postMessage(payload.toString());
         } catch (Exception ignored) { }
+    }
+
+    private void clearGoogleSignInState() {
+        googleSignInBusy = false;
+        pendingGoogleRequestId = null;
+        pendingGoogleReply = null;
+        pendingGoogleClientId = null;
+        googleCredentialAttempt = 0;
+    }
+
+    private static String safeMessage(Exception error) {
+        return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+    }
+
+    private static String firstNonEmpty(String first, String second) {
+        if (first != null && !first.trim().isEmpty()) return first.trim();
+        return second;
     }
 
     private boolean isCurrentTrustedPage() {
@@ -285,7 +489,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onPause() {
-        if (webView != null) {
+        if (webView != null && !googleSignInBusy) {
             webView.evaluateJavascript("window.dispatchEvent(new Event('scholarcard-app-paused'))", null);
             webView.onPause();
         }

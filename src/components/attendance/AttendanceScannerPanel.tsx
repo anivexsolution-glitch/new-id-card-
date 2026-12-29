@@ -5,6 +5,8 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  ChevronLeft,
+  Flashlight,
   Clock,
   Keyboard,
   ShieldAlert,
@@ -28,6 +30,7 @@ interface AttendanceScannerPanelProps {
   operator: AttendanceOperatorContext;
   schoolName: string;
   cameraOnly?: boolean;
+  onExitCamera?: () => void;
   onScanPayload: (params: {
     rawPayload: string;
     source: 'qr_camera' | 'qr_usb' | 'qr_image' | 'qr_manual';
@@ -83,6 +86,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   operator,
   schoolName,
   cameraOnly = false,
+  onExitCamera,
   onScanPayload,
 }) => {
   const todayKey = useMemo(
@@ -95,7 +99,11 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
   // Camera state — permission requested ONLY when user clicks "Start Camera"
   const [cameraActive, setCameraActive] = useState<boolean>(false);
+  const [cameraStarting, setCameraStarting] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string>('');
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const autoStartedRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -145,6 +153,8 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
       videoRef.current.srcObject = null;
     }
     setCameraActive(false);
+    setTorchOn(false);
+    setTorchSupported(false);
   }, []);
 
   useEffect(() => {
@@ -201,9 +211,11 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
   const startCamera = async () => {
     setCameraError('');
+    setCameraStarting(true);
     const version = ++cameraRequestVersion.current;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError(cameraOnly ? 'Camera is unavailable. Open this page in a supported browser with camera access enabled.' : 'Camera API is unavailable on this browser. Use USB scanner, image upload, or manual input.');
+      setCameraStarting(false);
       return;
     }
     try {
@@ -216,9 +228,13 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
         },
         audio: false,
       });
-      if (cameraRequestVersion.current !== version || document.hidden) { stream.getTracks().forEach(track => track.stop()); return; }
+      if (cameraRequestVersion.current !== version || document.hidden) { stream.getTracks().forEach(track => track.stop()); setCameraStarting(false); return; }
       streamRef.current = stream;
+      const track = stream.getVideoTracks()[0];
+      const capabilities = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+      setTorchSupported(Boolean(capabilities?.torch));
       setCameraActive(true);
+      setCameraStarting(false);
       requestAnimationFrame(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
@@ -228,7 +244,26 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Camera permission denied';
       setCameraError(cameraOnly ? `Could not open camera: ${message}. Enable camera permissions and try again.` : `Could not open camera: ${message}. You can still use USB wedge, image upload, or manual entry.`);
+      setCameraStarting(false);
       stopCamera();
+    }
+  };
+
+  useEffect(() => {
+    if (!cameraOnly || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void startCamera();
+  }, [cameraOnly]);
+
+  const toggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || !torchSupported) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
     }
   };
 
@@ -362,6 +397,62 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
       setImageStatus(err instanceof Error ? err.message : 'Failed to read image.');
     }
   };
+
+  const scannedToday = records.filter((record) => record.dateKey === selectedDateKey && (record.status === 'present' || record.status === 'late')).length;
+  const dateLabel = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date());
+  const classHint = students[0]?.classGrade ? ('Class ' + students[0].classGrade.replace(/\s*-\s*/g, '-')) : 'Class';
+
+  if (cameraOnly) {
+    return (
+      <div className="teacher-scanner attendance-scanner">
+        <input type="date" value={selectedDateKey} readOnly className="teacher-scanner-stop" aria-hidden="true" tabIndex={-1} />
+        {cameraActive ? (
+          <video ref={videoRef} playsInline muted className="teacher-scanner-video" />
+        ) : (
+          <div className="teacher-scanner-fallback">
+            <div>
+              <p>{cameraError || (cameraStarting ? 'Camera is starting…' : 'Camera is ready to start.')}</p>
+              {(!cameraStarting || cameraError) && <button type="button" className="teacher-scanner-start" onClick={() => void startCamera()}>Start Camera</button>}
+            </div>
+          </div>
+        )}
+        <div className="teacher-scanner-capsule">
+          <button type="button" aria-label="Back" onClick={() => onExitCamera?.()}><ChevronLeft size={20} /></button>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <strong>{classHint} · QR Scanner</strong>
+            <small>{dateLabel}</small>
+          </div>
+          {torchSupported && (
+            <button type="button" aria-label={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'} onClick={() => void toggleTorch()}>
+              <Flashlight size={18} />
+            </button>
+          )}
+          {cameraActive ? (
+            <button type="button" onClick={stopCamera}>Stop Camera</button>
+          ) : null}
+        </div>
+        <div className="teacher-scanner-frame">
+          <div className="teacher-scanner-brackets">
+            <span /><span /><span /><span />
+            {cameraActive && <div className="teacher-scanner-line" />}
+          </div>
+        </div>
+        {lastResult?.ok && lastResult.student && (
+          <div className="teacher-scanner-toast">
+            <span className="teacher-scanner-check">✓</span>
+            <div>
+              <strong>{lastResult.status === 'late' ? 'Marked Late' : 'Marked Present'} · {lastResult.student.name} (Roll {lastResult.student.rollNo || '—'})</strong>
+              <div>{scannedToday} of {students.length} scanned</div>
+            </div>
+          </div>
+        )}
+        {lastResult && !lastResult.ok && lastResult.message !== 'QR detected. Marking attendance…' && (
+          <div className="teacher-scanner-toast">{lastResult.message}</div>
+        )}
+        <canvas ref={canvasRef} className="hidden" />
+      </div>
+    );
+  }
 
   return (
     <div className="attendance-scanner min-w-0 space-y-4">

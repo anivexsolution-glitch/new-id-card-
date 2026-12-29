@@ -100,7 +100,7 @@ export const AttendanceHubView: React.FC<AttendanceHubViewProps> = ({
         </h1>
         <p className="text-[13px] text-[#536477]">
           ScholarCard Pro · <span className="tabular-nums">{todayKey}</span> ·{' '}
-          {dayStatus.isWorking ? 'Working day' : dayStatus.reason} ·{' '}
+          {dayStatus.isHoliday ? dayStatus.reason : dayStatus.calendarType === 'exam' ? `Exam · ${dayStatus.calendarLabel}` : dayStatus.calendarType === 'half_day' ? `Half-Day · ${dayStatus.calendarLabel}` : dayStatus.isWorking ? 'Working day' : dayStatus.reason} ·{' '}
           <span className="capitalize">{operatorRole}</span>
         </p>
       </header>

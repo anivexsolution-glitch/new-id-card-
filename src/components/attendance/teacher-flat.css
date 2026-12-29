@@ -132,6 +132,66 @@ html.teacher-text-scale {
 }
 .teacher-flat-finalize:disabled { opacity: 0.55; }
 .teacher-flat-finalize-confirm { margin-top: 0.9rem; background: #007AFF; color: #fff; border-color: #007AFF; }
+.teacher-flat-forgot {
+  width: 100%;
+  min-height: 2.85rem;
+  margin-top: 0.7rem;
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+  font-size: 0.95rem !important;
+  font-weight: 700;
+  color: #0F172A;
+  background: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+.teacher-flat-forgot-inline {
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem !important;
+  font-weight: 700;
+  color: #007AFF;
+  background: #EEF5FF;
+  border: 1px solid #C9DEFF;
+  white-space: nowrap;
+}
+.teacher-flat-forgot-pick {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+.teacher-flat-forgot-pick.selected strong { color: #007AFF; }
+.teacher-flat-forgot-error { margin: 0.7rem 0 0; color: #B91C1C; font-size: 0.8rem; font-weight: 650; }
+.teacher-flat-calendar-banner {
+  margin: 0.45rem 0 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: 12px;
+  background: #FDF6EE;
+  color: #8A6233;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.teacher-flat-calendar-banner.exam { background: #EEF5FF; color: #1D4E89; }
+.teacher-flat-contact-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.teacher-flat-contact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #EEF3FA;
+  color: #007AFF !important;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.teacher-flat-contact-wa { background: #EAF7F0; color: #166534 !important; }
 .teacher-flat-finalized {
   margin: 0.75rem 0 0;
   min-height: 2.6rem;

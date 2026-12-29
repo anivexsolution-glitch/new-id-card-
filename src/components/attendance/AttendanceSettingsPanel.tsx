@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, Clock3, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import type {
   AttendanceAuditLog,
+  AttendanceCalendarEventType,
   AttendanceConfig,
   AttendanceNotificationOutboxItem,
   AttendanceOperator,
@@ -9,7 +10,7 @@ import type {
   WhatsAppNotificationMode,
 } from '../../types/attendance';
 import type { WhatsAppApiStatus, WhatsAppNotificationLog } from '../../types/whatsapp';
-import { canManageConfig, DEFAULT_ATTENDANCE_TIMEZONE } from '../../utils/attendanceCore';
+import { canManageConfig, DEFAULT_ATTENDANCE_TIMEZONE, normalizeCalendarEventType } from '../../utils/attendanceCore';
 import {
   fetchWhatsAppApiStatus,
   sendWhatsAppTestMessage,
@@ -55,6 +56,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
   const [draft, setDraft] = useState<AttendanceConfig>(config);
   const [newHolidayDate, setNewHolidayDate] = useState<string>('');
   const [newHolidayLabel, setNewHolidayLabel] = useState<string>('');
+  const [newHolidayType, setNewHolidayType] = useState<AttendanceCalendarEventType>('holiday');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [apiStatus, setApiStatus] = useState<WhatsAppApiStatus | null>(null);
   const [testPhone, setTestPhone] = useState('');
@@ -93,12 +95,13 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
     if (draft.holidays.some((h) => h.dateKey === newHolidayDate)) return;
     setDraft((prev) => ({
       ...prev,
-      holidays: [...prev.holidays, { dateKey: newHolidayDate, label }].sort((a, b) =>
+      holidays: [...prev.holidays, { dateKey: newHolidayDate, label, type: newHolidayType }].sort((a, b) =>
         a.dateKey.localeCompare(b.dateKey)
       ),
     }));
     setNewHolidayDate('');
     setNewHolidayLabel('');
+    setNewHolidayType('holiday');
   };
 
   const handleRemoveHoliday = (dateKey: string) => {
@@ -261,10 +264,13 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
           </div>
         </div>
 
-        {/* Holidays Manager */}
+        {/* Holiday & Exam Calendar */}
         <div className="pt-3 border-t border-[#E3E7EB] space-y-2.5">
           <p className="text-xs font-semibold text-[#202B38]">
-            Declared Holidays ({draft.holidays.length})
+            Holiday &amp; Exam Calendar ({draft.holidays.length})
+          </p>
+          <p className="text-[11px] text-[#75808C]">
+            Holidays close attendance and skip auto-absent backup. Exam and half-day dates stay open and show a schedule badge.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -272,6 +278,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               disabled={!isAdmin}
               value={newHolidayDate}
               onChange={(e) => setNewHolidayDate(e.target.value)}
+              aria-label="Calendar date"
               className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
             />
             <input
@@ -279,9 +286,21 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               disabled={!isAdmin}
               value={newHolidayLabel}
               onChange={(e) => setNewHolidayLabel(e.target.value)}
-              placeholder="Holiday name (e.g. Republic Day)"
+              placeholder="Title (e.g. Diwali, Half-Yearly Exam)"
+              aria-label="Calendar title"
               className="flex-1 min-w-[180px] h-9 px-3 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
             />
+            <select
+              disabled={!isAdmin}
+              value={newHolidayType}
+              onChange={(e) => setNewHolidayType(e.target.value as AttendanceCalendarEventType)}
+              aria-label="Calendar entry type"
+              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
+            >
+              <option value="holiday">Holiday</option>
+              <option value="exam">Exam</option>
+              <option value="half_day">Half-Day</option>
+            </select>
             <button
               type="button"
               disabled={!isAdmin || !newHolidayDate || !newHolidayLabel.trim()}
@@ -294,26 +313,31 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
           </div>
           {draft.holidays.length > 0 && (
             <ul className="divide-y divide-[#E3E7EB] border border-[#E3E7EB] rounded-lg max-h-44 overflow-y-auto">
-              {draft.holidays.map((h) => (
+              {draft.holidays.map((h) => {
+                const type = normalizeCalendarEventType(h.type);
+                const typeLabel = type === 'exam' ? 'Exam' : type === 'half_day' ? 'Half-Day' : 'Holiday';
+                return (
                 <li key={h.dateKey} className="px-3 py-2 flex items-center justify-between text-xs">
                   <span>
                     <span className="tabular-nums font-semibold text-[#202B38] mr-2">
                       {h.dateKey}
                     </span>
                     <span className="text-[#536477]">{h.label}</span>
+                    <span className="ml-2 inline-flex rounded-md border border-[#E3E7EB] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#536477]">{typeLabel}</span>
                   </span>
                   {isAdmin && (
                     <button
                       type="button"
                       onClick={() => handleRemoveHoliday(h.dateKey)}
                       className="text-[#75808C] hover:text-[#C44949]"
-                      aria-label={`Remove holiday ${h.label}`}
+                      aria-label={`Remove calendar entry ${h.label}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

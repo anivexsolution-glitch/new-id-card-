@@ -429,7 +429,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
                         {r.markedTimeLocal || '—'}
                       </td>
                       <td className="py-2.5 px-4 uppercase text-[11px] text-[#75808C]">
-                        {r.source ? r.source.replace(/_/g, ' ') : '—'}
+                        {r.source === 'forgot_id' ? 'Forgot ID Card' : r.source ? r.source.replace(/_/g, ' ') : '—'}
                       </td>
                       <td className="py-2.5 px-4 text-[#75808C]">{r.note || '—'}</td>
                     </tr>

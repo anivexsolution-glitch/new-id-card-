@@ -31,6 +31,8 @@ import {
   makeSessionId,
   maskRecipientPhone,
   shouldRunAutoAbsentCatchUp,
+  isWorkingDay,
+  FORGOT_ID_NOTE,
 } from '../src/utils/attendanceCore';
 
 const SCHOOL_A = 'school_alpha_test';
@@ -450,6 +452,76 @@ async function run() {
     cfg.holidays = [{ dateKey: '2026-12-23', label: 'Holiday' }];
     assert.equal(shouldRunAutoAbsentCatchUp('2026-12-23', cfg, new Date('2026-12-23T06:00:00.000Z')), false);
     assert.equal(AUTO_ABSENT_NOTE.includes('cutoff'), true);
+  });
+
+  await test('Holiday calendar blocks attendance; exam and half-day dates stay working days', async () => {
+    const cfg = createDefaultAttendanceConfig(SCHOOL_A);
+    cfg.holidays = [
+      { dateKey: '2026-12-25', label: 'Christmas' },
+      { dateKey: '2026-12-23', label: 'Half-Yearly Exam', type: 'exam' },
+      { dateKey: '2026-12-24', label: 'Sports Day', type: 'half_day' },
+    ];
+    const holiday = isWorkingDay('2026-12-25', cfg);
+    assert.equal(holiday.isWorking, false);
+    assert.equal(holiday.isHoliday, true);
+    assert.equal(holiday.reason, 'Christmas');
+    const exam = isWorkingDay('2026-12-23', cfg);
+    assert.equal(exam.isWorking, true);
+    assert.equal(exam.isHoliday, false);
+    assert.equal(exam.calendarType, 'exam');
+    const half = isWorkingDay('2026-12-24', cfg);
+    assert.equal(half.isWorking, true);
+    assert.equal(half.calendarType, 'half_day');
+    cfg.autoAbsentEnabled = true;
+    assert.equal(shouldRunAutoAbsentCatchUp('2026-12-25', cfg, new Date('2026-12-25T06:00:00.000Z')), false);
+    assert.equal(shouldRunAutoAbsentCatchUp('2026-12-23', cfg, new Date('2026-12-23T06:00:00.000Z')), true);
+  });
+
+  await test('Teacher Forgot ID Card marks unmarked assigned students and never overwrites', async () => {
+    const store = createInMemoryAttendanceStore();
+    const cfg = createDefaultAttendanceConfig(SCHOOL_A);
+    store.configs.set(SCHOOL_A, cfg);
+    const engine = createAttendanceEngine(createInMemoryAttendanceAdapter(store), {
+      now: () => new Date('2026-12-23T03:00:00.000Z'), // 08:30 IST, after 08:15 cutoff -> late
+    });
+    const student = makeSyntheticStudent('st_fid', 'Forgot Card Student', 'Class 8 - A', '9');
+    seedStudent(store, SCHOOL_A, student);
+    const teacher: AttendanceOperatorContext = {
+      uid: 'uid_teacher_a',
+      email: 'teacher@alpha.test',
+      role: 'teacher',
+      emailVerified: true,
+      assignedClassSlugs: ['class_8_a'],
+    };
+    const marked = await engine.markForgotIdCard({
+      ownerId: SCHOOL_A,
+      operator: teacher,
+      studentId: student.student.id,
+    });
+    assert.equal(marked.ok, true);
+    if (marked.ok) {
+      assert.equal(marked.record.source, 'forgot_id');
+      assert.equal(marked.record.note, FORGOT_ID_NOTE);
+      assert.equal(marked.record.status, 'late');
+    }
+    assert.equal(store.audits.some((log) => log.action === 'mark_forgot_id' && log.source === 'forgot_id'), true);
+    const again = await engine.markForgotIdCard({
+      ownerId: SCHOOL_A,
+      operator: teacher,
+      studentId: student.student.id,
+    });
+    assert.equal(again.ok, false);
+    if (!again.ok) assert.equal(again.code, 'DUPLICATE_SCAN');
+    const otherClassTeacher: AttendanceOperatorContext = {
+      ...teacher,
+      assignedClassSlugs: ['class_9_b'],
+    };
+    const denied = await engine.markForgotIdCard({
+      ownerId: SCHOOL_A,
+      operator: otherClassTeacher,
+      studentId: student.student.id,
+    });
+    assert.equal(denied.ok, false);
   });
 
   // 7. Simulated notifications & phone masking

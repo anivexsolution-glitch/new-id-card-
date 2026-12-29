@@ -9,6 +9,7 @@ import type {
   ClassTeacherAssignment,
 } from '../../types/attendance';
 import {
+  attendanceDayStatusLabel,
   buildDailyClassReport,
   getLocalDateKey,
   isWorkingDay,
@@ -124,10 +125,21 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
             <span className="text-sm font-normal text-[#75808C]"> / {classRows.length}</span>
           </p>
           <p className="text-[11px] text-[#75808C] mt-1">
-            {dayInfo.isWorking ? 'Working day' : dayInfo.reason}
+            {attendanceDayStatusLabel(dayInfo)}
           </p>
         </div>
       </section>
+
+      {dayInfo.isHoliday && (
+        <div className="bg-[#FDF8EE] border border-[#EED6A5] rounded-[10px] px-4 py-2.5 text-xs text-[#8A5D1B]" role="status">
+          <strong>Holiday · {dayInfo.calendarLabel || dayInfo.reason}:</strong> Today is a declared holiday. Auto-absent backup skips this date.
+        </div>
+      )}
+      {(dayInfo.calendarType === 'exam' || dayInfo.calendarType === 'half_day') && (
+        <div className="bg-[#EEF5FF] border border-[#C9DEFF] rounded-[10px] px-4 py-2.5 text-xs text-[#1D4E89]" role="status">
+          <strong>{dayInfo.calendarType === 'exam' ? 'Exam' : 'Half-Day'} · {dayInfo.calendarLabel}:</strong> Attendance can still be taken normally today.
+        </div>
+      )}
 
       {/* Class Readiness Table */}
       <section className="bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">

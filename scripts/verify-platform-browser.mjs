@@ -77,11 +77,14 @@ try {
  }
  const t=await newPage({width:1280,height:850});await signIn(t,teacher,true);await t.locator('#teacher-join-school-code').fill('QA-101');await t.locator('#teacher-join-fullname').fill('Synthetic Teacher');await t.locator('#teacher-join-subject').fill('Math');await t.getByRole('button',{name:'Request to Join School'}).click();await wait(t.getByRole('button',{name:'Refresh Status'}));let member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();assert.equal(member.status,'pending');assert.equal((await db.doc('users/qa_school_b/teacherMemberships/qa_teacher').get()).exists,false);check('Teacher joins correct school and remains pending');
  // Synthetic class fixture, not sourced from any actual student record.
- const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',attendanceToken:testToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
+ const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',contactNumber:'9876543210',attendanceToken:testToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
+ await db.doc('users/qa_school_a/students/qa_student_2').set({id:'qa_student_2',ownerId:'qa_school_a',name:'Forgot Card Student',classGrade:'8-A',rollNo:'02',cardStatus:'active',contactNumber:'9123456780',createdAt:now,updatedAt:now});
  await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByRole('heading',{name:'Attendance Overview',exact:true}));assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
  // Roster must already exist without requiring the administrator to click Sync Teacher Roster.
  const projection=(await db.doc('users/qa_school_a/teacherRoster/qa_student').get()).data();
  assert.equal(projection.name,'Synthetic Student');assert.equal(projection.ownerId,'qa_school_a');assert.equal(projection.guardianPhone,undefined);
+ for(let n=0;n<30;n++){if((await db.doc('users/qa_school_a/teacherRoster/qa_student_2').get()).exists)break;await new Promise(r=>setTimeout(r,300));}
+ assert.equal((await db.doc('users/qa_school_a/teacherRoster/qa_student_2').get()).data().name,'Forgot Card Student');
  check('Teacher assignment automatically projects the minimal student roster without a manual sync click');
  await a.setViewportSize({width:390,height:844});await assertMobileWidth(a,'school teacher assignment 390');await capture(a,'06-school-teacher-admin-mobile');
  // Check all teacher screens on a narrow portrait viewport as well as tablet.
@@ -122,6 +125,27 @@ try {
  await wait(t.getByRole('button',{name:'Finalize & Mark Remaining Absent',exact:true}));
  await t.getByRole('button',{name:'Close',exact:true}).click();
  check('Teacher overview offers Submit / Finalize review for the assigned class');
+ await wait(t.getByRole('button',{name:'Forgot ID Card',exact:true}));
+ await t.getByRole('button',{name:'Forgot ID Card',exact:true}).click();
+ await wait(t.getByRole('heading',{name:'Forgot ID Card',exact:true}));
+ await t.getByLabel('Search unmarked students').fill('Forgot');
+ await t.getByRole('button',{name:/Forgot Card Student/}).click();
+ await t.getByRole('button',{name:'Mark Present (Forgot ID Card)',exact:true}).click();
+ let forgotRecord;
+ for(let n=0;n<40;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();forgotRecord=records.docs.find(x=>x.data().studentId==='qa_student_2'&&x.data().source==='forgot_id');if(forgotRecord)break;await new Promise(r=>setTimeout(r,300));}
+ assert.ok(forgotRecord,'Forgot ID Card mark did not persist');
+ assert.equal(forgotRecord.data().note,'Forgot ID Card');
+ assert.ok(['present','late'].includes(forgotRecord.data().status));
+ check('Teacher Forgot ID Card marks an unmarked assigned student without overwriting QR attendance');
+ await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
+ await wait(t.getByText('Synthetic Student',{exact:true}).first());
+ await t.getByText('Synthetic Student',{exact:true}).first().click();
+ await wait(t.getByRole('heading',{name:'Synthetic Student',exact:true}));
+ const wa=t.getByRole('link',{name:'WhatsApp Chat Mobile number'});
+ await wait(wa);
+ assert.equal(await wa.getAttribute('href'),'https://wa.me/919876543210');
+ await t.getByRole('button',{name:'Close',exact:true}).click();
+ check('Teacher student detail shows a WhatsApp Chat link for a valid parent mobile number');
  await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(t.getByText('Synthetic Student',{exact:true}).first());
  // A record in another same-school class must remain invisible to this teacher.
@@ -153,6 +177,7 @@ try {
  await a.getByRole('navigation',{name:'Primary Sidebar Navigation'}).getByRole('button',{name:'Settings',exact:true}).click();
  await wait(a.getByRole('heading',{name:'Parent WhatsApp Notifications'}));
  await wait(a.getByText('Auto-Absent Backup',{exact:true}));
+ await wait(a.getByText('Holiday & Exam Calendar',{exact:false}));
  assert.equal(await a.getByLabel('Auto-absent backup master switch').isChecked(),false);
  assert.equal(await a.locator('#auto-absent-cutoff').inputValue(),'11:00');
  assert.equal(await a.getByLabel('Parent WhatsApp notifications master switch').isChecked(),false);

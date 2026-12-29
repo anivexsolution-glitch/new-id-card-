@@ -94,7 +94,13 @@ async function sweepSchool(db, ownerId) {
   const { now, dateKey, time, dow } = localParts(timezone);
   const workingDays = Array.isArray(config.workingDays) ? config.workingDays : [1, 2, 3, 4, 5, 6];
   const holidays = Array.isArray(config.holidays) ? config.holidays : [];
-  if (!workingDays.includes(dow) || holidays.some((h) => h && h.dateKey === dateKey)) {
+  const calendarEvent = holidays.find((h) => h && h.dateKey === dateKey);
+  const calendarType = calendarEvent && (calendarEvent.type === 'exam' || calendarEvent.type === 'half_day')
+    ? calendarEvent.type
+    : calendarEvent
+      ? 'holiday'
+      : '';
+  if (calendarType === 'holiday' || (!calendarType && !workingDays.includes(dow))) {
     return { ownerId, skipped: 'non_working_day' };
   }
   const cutoff = typeof config.autoAbsentCutoffTime === 'string' ? config.autoAbsentCutoffTime : '11:00';

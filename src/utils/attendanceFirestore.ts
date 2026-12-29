@@ -49,7 +49,9 @@ import {
   AUTO_ABSENT_NOTE,
   createDefaultAttendanceConfig,
   DEFAULT_ATTENDANCE_TIMEZONE,
+  FORGOT_ID_NOTE,
   getLocalDateKey,
+  normalizeAttendanceHoliday,
   normalizeClassSlug,
   parseClassSection,
   shouldRunAutoAbsentCatchUp,
@@ -119,12 +121,7 @@ function toCleanConfig(ownerId: string, raw: Record<string, unknown> | undefined
     ? raw.workingDays.filter((d): d is number => typeof d === 'number' && d >= 0 && d <= 6)
     : base.workingDays;
   const holidays = Array.isArray(raw.holidays)
-    ? raw.holidays
-        .filter(
-          (h): h is { dateKey: string; label: string } =>
-            Boolean(h && typeof h === 'object' && typeof (h as Record<string, unknown>).dateKey === 'string')
-        )
-        .map((h) => ({ dateKey: h.dateKey, label: String(h.label || 'Holiday').slice(0, 80) }))
+    ? raw.holidays.map((h) => normalizeAttendanceHoliday(h)).filter((h): h is NonNullable<typeof h> => Boolean(h))
     : [];
   const pref = raw.notificationPref;
   const notificationPref =
@@ -209,7 +206,9 @@ function scheduleToConfig(ownerId: string, schedule: TeacherScheduleDoc | null):
       Array.isArray(schedule.workingDays) && schedule.workingDays.length > 0
         ? schedule.workingDays
         : base.workingDays,
-    holidays: Array.isArray(schedule.holidays) ? schedule.holidays : [],
+    holidays: Array.isArray(schedule.holidays)
+      ? schedule.holidays.map((h) => normalizeAttendanceHoliday(h)).filter((h): h is NonNullable<typeof h> => Boolean(h))
+      : [],
     entryStartTime: schedule.entryStartTime || base.entryStartTime,
     lateCutoffTime: schedule.lateCutoffTime || base.lateCutoffTime,
     autoAbsentEnabled: schedule.autoAbsentEnabled === true,
@@ -648,6 +647,33 @@ export function createFirestoreTeacherAttendanceAdapter(
               });
               return;
             }
+            if (record.source === 'forgot_id' && (record.status === 'present' || record.status === 'late') && !existingRecordIds.has(record.id)) {
+              pendingWrites.push(() => {
+                fsTx.set(ref, {
+                  id: record.id,
+                  ownerId: record.ownerId,
+                  studentId: record.studentId,
+                  sessionId: record.sessionId,
+                  dateKey: record.dateKey,
+                  classSlug: slug,
+                  classKey: String(record.classKey || 'Unassigned').slice(0, 80),
+                  className: String(record.className || 'Unassigned').slice(0, 60),
+                  section: String(record.section || '').slice(0, 40),
+                  status: record.status,
+                  source: 'forgot_id',
+                  markedAtIso: record.markedAtIso,
+                  markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
+                  markedByUid: record.markedByUid,
+                  markedByEmail: String(auth.currentUser?.email || record.markedByEmail || '').slice(0, 254),
+                  note: FORGOT_ID_NOTE,
+                  isCorrected: false,
+                  correctionCount: 0,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              });
+              return;
+            }
             if (existingRecordIds.has(record.id) || record.source !== 'qr_camera' || !scannedToken) {
               throw new Error('Teacher attendance requires a new camera QR scan.');
             }
@@ -687,7 +713,7 @@ export function createFirestoreTeacherAttendanceAdapter(
           },
           putAudit(log) {
             if (
-              log.action !== 'mark_qr' && log.action !== 'finalize_session'
+              log.action !== 'mark_qr' && log.action !== 'finalize_session' && log.action !== 'mark_forgot_id'
             ) {
               return;
             }
@@ -998,10 +1024,10 @@ export async function saveAttendanceConfigCloud(
   const scheduleRef = doc(db, 'users', ownerId, 'teacherSchedule', TEACHER_SCHEDULE_ID);
   const nowIso = new Date().toISOString();
   const cleanWorkingDays = Array.from(new Set(config.workingDays.filter((d) => d >= 0 && d <= 6))).sort();
-  const cleanHolidays = config.holidays.slice(0, 120).map((h) => ({
-    dateKey: h.dateKey,
-    label: String(h.label || 'Holiday').trim().slice(0, 80),
-  }));
+  const cleanHolidays = config.holidays
+    .slice(0, 120)
+    .map((h) => normalizeAttendanceHoliday(h))
+    .filter((h): h is NonNullable<typeof h> => Boolean(h));
   const payload = {
     ownerId,
     timezone: String(config.timezone || DEFAULT_ATTENDANCE_TIMEZONE).slice(0, 64),

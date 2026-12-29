@@ -1877,6 +1877,61 @@ export default function App() {
     }
   };
 
+  const handleForgotIdMark = async (studentId: string): Promise<boolean> => {
+    if (!isTeacherPortal || currentOperatorRole !== 'teacher') {
+      triggerToast('Only the assigned class teacher can mark Forgot ID Card attendance.', 'error');
+      return false;
+    }
+    const uid = authUser?.uid;
+    if (!uid) return false;
+    try {
+      const freshRecords = await fetchFreshTeacherRecordsForClasses(
+        teacherSchoolOwnerId,
+        assignedClassSlugs
+      );
+      const engine = createFirestoreTeacherAttendanceEngine(
+        teacherSchoolOwnerId,
+        teacherSchoolName,
+        () => ({
+          roster: teacherRosterRef.current,
+          records: freshRecords,
+          schedule: teacherScheduleRef.current,
+        })
+      );
+      const res = await engine.markForgotIdCard({
+        ownerId: teacherSchoolOwnerId,
+        operator: currentOperatorContext,
+        studentId,
+      });
+      if (!res.ok) {
+        triggerToast(res.message, 'error');
+        return false;
+      }
+      triggerToast(`${res.student.name} marked ${res.record.status.toUpperCase()} (Forgot ID Card).`);
+      const rosterStudent = teacherRosterRef.current.find((row) => row.studentId === studentId);
+      if (res.record.status === 'present' || res.record.status === 'late') {
+        queueAttendanceWhatsApp({
+          schoolId: teacherSchoolOwnerId,
+          schoolName: teacherSchoolName || schoolSettings.schoolName,
+          settings: whatsappSettingsRef.current,
+          studentId,
+          studentName: rosterStudent?.name || res.student.name,
+          className: res.record.classKey,
+          rollNumber: rosterStudent?.rollNo || res.student.rollNo || '',
+          parentPhone: rosterStudent?.contactNumber || '',
+          attendanceDate: res.record.dateKey,
+          attendanceStatus: res.record.status,
+          markedTimeLocal: res.record.markedTimeLocal,
+          triggeredByUid: uid,
+        });
+      }
+      return true;
+    } catch (err) {
+      handleCloudError('recording Forgot ID Card attendance', err);
+      return false;
+    }
+  };
+
   const handleAttendanceCorrection = async (
     input: AttendanceCorrectionInput
   ): Promise<boolean> => {
@@ -2240,6 +2295,7 @@ export default function App() {
               onScanPayload={handleAttendanceScan}
               onMarkManual={handleAttendanceManualMark}
               onFinalizeSession={handleAttendanceFinalize}
+              onForgotIdMark={handleForgotIdMark}
               onCorrectAttendance={handleAttendanceCorrection}
               onSaveConfig={handleSaveAttendanceConfig}
               onUpsertOperator={handleUpsertAttendanceOperator}
@@ -2405,6 +2461,7 @@ export default function App() {
               onScanPayload={handleAttendanceScan}
               onMarkManual={handleAttendanceManualMark}
               onFinalizeSession={handleAttendanceFinalize}
+              onForgotIdMark={handleForgotIdMark}
               onCorrectAttendance={handleAttendanceCorrection}
               onSaveConfig={handleSaveAttendanceConfig}
               onUpsertOperator={handleUpsertAttendanceOperator}

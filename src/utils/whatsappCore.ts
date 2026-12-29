@@ -31,6 +31,15 @@ export function shouldSendWhatsAppForMode(
   return false;
 }
 
+export function whatsappChatHref(raw: string): string | null {
+  const normalized = normalizeIndianWhatsAppPhone(raw);
+  if (normalized) return `https://wa.me/${normalized}`;
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 10) return `https://wa.me/91${digits}`;
+  if (digits.length >= 11 && digits.length <= 15) return `https://wa.me/${digits}`;
+  return null;
+}
+
 export function normalizeIndianWhatsAppPhone(raw: string): string | null {
   const digits = String(raw || '').replace(/\D/g, '');
   if (!digits) return null;

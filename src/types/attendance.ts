@@ -9,7 +9,8 @@ export type AttendanceSource =
   | 'qr_manual'
   | 'manual'
   | 'finalize'
-  | 'correction';
+  | 'correction'
+  | 'forgot_id';
 
 export type AttendanceRole = 'admin' | 'teacher' | 'operator';
 
@@ -24,9 +25,12 @@ export type AttendanceDeliveryStatus =
   | 'skipped_pref_off'
   | 'skipped_no_contact';
 
+export type AttendanceCalendarEventType = 'holiday' | 'exam' | 'half_day';
+
 export interface AttendanceHoliday {
   dateKey: string; // YYYY-MM-DD
   label: string;
+  type?: AttendanceCalendarEventType; // Legacy configs omit this and are treated as holidays
 }
 
 export interface AttendanceConfig {
@@ -99,6 +103,7 @@ export interface AttendanceRecord {
 export type AttendanceAuditAction =
   | 'mark_qr'
   | 'mark_manual'
+  | 'mark_forgot_id'
   | 'finalize_session'
   | 'correction'
   | 'config_update'

@@ -132,7 +132,8 @@ try {
  await capture(t,'04-teacher-roster-mobile');check('Teacher roster shows only assigned students and has no manual, finalization or edit controls');
  // School admin retains manual attendance and finalization controls.
  await a.setViewportSize({width:390,height:844});
- await a.getByRole('navigation',{name:'Attendance Module Tabs'}).getByRole('button',{name:'Class Register',exact:true}).click();
+ await a.getByRole('button',{name:'Open navigation menu'}).click();
+ await a.getByRole('navigation',{name:'Primary Sidebar Navigation'}).getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(a.getByText('Synthetic Student',{exact:true}).first());
  await a.getByLabel('Attendance date').fill('2026-12-23');
  await wait(a.getByRole('button',{name:'Mark Present',exact:true}).first());

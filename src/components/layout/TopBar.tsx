@@ -182,14 +182,20 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className={`no-print min-h-[64px] bg-white border-b border-[#E3E7EB] px-2.5 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0 z-20 ${isTeacher ? 'teacher-flat-topbar' : ''}`}>
       {/* Left: Mobile Drawer Toggle + Breadcrumbs */}
       <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
+        {isTeacher ? (
+          <div className="teacher-flat-logo grid place-items-center shrink-0" aria-hidden="true">
+            <CalendarCheck className="w-6 h-6" />
+          </div>
+        ) : (
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className={`lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors ${isTeacher ? 'teacher-flat-logo' : ''}`}
+          className="lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
         >
-          {isTeacher ? <CalendarCheck className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-5 h-5" />}
+          <Menu className="w-5 h-5" />
         </button>
+        )}
 
         {isTeacher ? <div className="teacher-flat-brand"><strong>ScholarCard Pro</strong><span>Teacher portal</span></div> : <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
           <span className="font-medium text-[#536477] whitespace-nowrap hidden lg:inline">

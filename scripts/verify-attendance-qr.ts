@@ -27,6 +27,11 @@ import {
   resolveAttendanceQrWithAdapter,
 } from '../src/utils/attendanceQr';
 import { runAttendanceTokenBackfill } from '../src/utils/attendanceTokenMigration';
+import {
+  buildAttendanceQrMarkedEvent,
+  emitAttendanceQrMarked,
+  registerAttendanceQrMarkedHook,
+} from '../src/utils/attendanceMarkedHook';
 import { CR80Card } from '../src/components/cards/CR80Card';
 import { DEFAULT_SCHOOL_SETTINGS, DEMO_STUDENTS, TEMPLATE_REGISTRY } from '../src/constants/initialData';
 import type { SchoolSettings, Student } from '../src/types';
@@ -220,6 +225,8 @@ async function main() {
   assert.equal(samplePayload, `ANIVEX:ATTENDANCE:1:${sampleToken}`);
   const parsedOk = parseAttendanceQrPayload(samplePayload);
   assert.ok(parsedOk.ok && parsedOk.value.token === sampleToken && parsedOk.value.version === 1);
+  const usbPrefixed = parseAttendanceQrPayload(`]Q3${samplePayload}`);
+  assert.ok(usbPrefixed.ok && usbPrefixed.value.token === sampleToken, 'USB wedge AIM prefix must still resolve the attendance payload');
 
   const badPayloads = [
     '',
@@ -574,6 +581,56 @@ async function main() {
   );
   assert.ok(pendingHtml.includes('data-attendance-qr="pending"'));
   assert.ok(!pendingHtml.includes('data-attendance-qr-svg="true"'));
+
+  const markedEvents: string[] = [];
+  const unregister = registerAttendanceQrMarkedHook((event) => {
+    markedEvents.push(`${event.studentId}:${event.mobileNumber}:${event.status}:${event.markedTimeLocal}`);
+  });
+  await emitAttendanceQrMarked(
+    buildAttendanceQrMarkedEvent({
+      ownerId: 'school_a',
+      result: {
+        ok: true,
+        outcome: 'marked',
+        status: 'present',
+        record: {
+          id: 'att_20261229_syn_std_001',
+          ownerId: 'school_a',
+          studentId: 'syn_std_001',
+          sessionId: 'ses_20261229_class_8_a',
+          dateKey: '2026-12-29',
+          classKey: 'Class 8 - A',
+          className: 'Class 8',
+          section: 'A',
+          status: 'present',
+          source: 'qr_camera',
+          markedAtIso: '2026-12-29T03:10:00.000Z',
+          markedTimeLocal: '08:40:00',
+          markedByUid: 'admin',
+          markedByEmail: 'admin@school.test',
+          note: '',
+          isCorrected: false,
+          correctionCount: 0,
+        },
+        student: {
+          id: 'syn_std_001',
+          name: 'Synthetic Student 1',
+          classGrade: 'Class 8',
+          section: 'A',
+          rollNo: '01',
+          idCardNumber: 'ID-1',
+          photoUrl: '',
+          cardStatus: 'active',
+        },
+        isHolidayWarning: false,
+        holidayReason: '',
+        simulatedNotification: null,
+      },
+      student: { name: 'Synthetic Student 1', classGrade: 'Class 8 - A', contactNumber: '9876543210' },
+    })
+  );
+  unregister();
+  assert.deepEqual(markedEvents, ['syn_std_001:9876543210:present:08:40:00']);
 
   const matrix = buildAttendanceQrMatrix(sampleToken);
   console.log(

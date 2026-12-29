@@ -1,14 +1,5 @@
 import React, { useMemo } from 'react';
-import {
-  ArrowRight,
-  CalendarCheck,
-  Clock,
-  FileBarChart2,
-  Lock,
-  QrCode,
-  UserCheck,
-  Users,
-} from 'lucide-react';
+import { CalendarCheck, Lock } from 'lucide-react';
 import type { Student } from '../../types';
 import type {
   AttendanceConfig,
@@ -33,7 +24,7 @@ interface AttendanceOverviewPanelProps {
   assignments?: ClassTeacherAssignment[];
   schoolName: string;
   isTeacherPortal?: boolean;
-  onNavigateSection: (section: 'scanner' | 'roster' | 'teachers' | 'reports' | 'settings') => void;
+  onNavigateSection?: (section: 'scanner' | 'roster' | 'teachers' | 'reports' | 'settings') => void;
 }
 
 export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = ({
@@ -45,7 +36,6 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
   assignments = [],
   schoolName,
   isTeacherPortal = false,
-  onNavigateSection,
 }) => {
   const todayKey = useMemo(
     () => getLocalDateKey(new Date(), config.timezone),
@@ -82,14 +72,6 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
     }
     return map;
   }, [assignments]);
-
-  const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const workingDayText = config.workingDays
-    .slice()
-    .sort((a, b) => a - b)
-    .map((d) => weekdayLabels[d] || '')
-    .filter(Boolean)
-    .join(', ');
 
   return (
     <div className="attendance-overview min-w-0 space-y-4">
@@ -147,83 +129,6 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
         </div>
       </section>
 
-      {/* Quick Actions */}
-      <section aria-label="Attendance shortcuts" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigateSection('scanner')}
-          className="bg-white border border-[#E3E7EB] hover:border-[#24364B] rounded-[12px] p-4 text-left transition-colors flex items-center justify-between gap-3 min-h-[68px] focus:outline-none focus:ring-2 focus:ring-[#24364B]/30"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <QrCode className="w-5 h-5 text-[#24364B] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[#202B38] truncate">QR Gate Scanner</p>
-              <p className="text-[11px] text-[#75808C] truncate">{isTeacherPortal ? 'Scan a student ID with your camera' : 'Camera, USB, image or manual'}</p>
-            </div>
-          </div>
-          <ArrowRight className="w-4 h-4 text-[#75808C] shrink-0" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateSection('roster')}
-          className="bg-white border border-[#E3E7EB] hover:border-[#24364B] rounded-[12px] p-4 text-left transition-colors flex items-center justify-between gap-3 min-h-[68px] focus:outline-none focus:ring-2 focus:ring-[#24364B]/30"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <Users className="w-5 h-5 text-[#24364B] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[#202B38] truncate">Attendance Register</p>
-              <p className="text-[11px] text-[#75808C] truncate">{isTeacherPortal ? 'View assigned students and attendance' : 'Mark status & finalize class'}</p>
-            </div>
-          </div>
-          <ArrowRight className="w-4 h-4 text-[#75808C] shrink-0" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateSection('reports')}
-          className="bg-white border border-[#E3E7EB] hover:border-[#24364B] rounded-[12px] p-4 text-left transition-colors flex items-center justify-between gap-3 min-h-[68px] focus:outline-none focus:ring-2 focus:ring-[#24364B]/30"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <FileBarChart2 className="w-5 h-5 text-[#24364B] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[#202B38] truncate">Attendance Reports</p>
-              <p className="text-[11px] text-[#75808C] truncate">Daily, monthly, print &amp; CSV</p>
-            </div>
-          </div>
-          <ArrowRight className="w-4 h-4 text-[#75808C] shrink-0" />
-        </button>
-
-        {!isTeacherPortal && operatorRole === 'admin' ? (
-          <button
-            type="button"
-            onClick={() => onNavigateSection('teachers')}
-            className="bg-white border border-[#E3E7EB] hover:border-[#24364B] rounded-[12px] p-4 text-left transition-colors flex items-center justify-between gap-3 min-h-[68px] focus:outline-none focus:ring-2 focus:ring-[#24364B]/30"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <UserCheck className="w-5 h-5 text-[#A77C50] shrink-0" />
-              <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[#202B38] truncate">Teachers &amp; Classes</p>
-                <p className="text-[11px] text-[#75808C] truncate">
-                  {assignments.filter((a) => a.status === 'active').length} active assignments
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-[#75808C] shrink-0" />
-          </button>
-        ) : (
-          <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 flex items-center gap-3 min-h-[68px]">
-            <Clock className="w-5 h-5 text-[#75808C] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-[#202B38] tabular-nums truncate">
-                {config.entryStartTime} – {config.lateCutoffTime}
-              </p>
-              <p className="text-[11px] text-[#75808C] truncate">{workingDayText || 'Mon–Sat'}</p>
-            </div>
-          </div>
-        )}
-      </section>
-
       {/* Class Readiness Table */}
       <section className="bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
         <div className="px-4 py-3 border-b border-[#E3E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -237,13 +142,9 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
             </p>
           </div>
           {!isTeacherPortal && operatorRole === 'admin' && (
-            <button
-              type="button"
-              onClick={() => onNavigateSection('settings')}
-              className="text-xs font-semibold text-[#24364B] hover:underline self-start sm:self-auto whitespace-nowrap"
-            >
-              Schedule &amp; Cutoffs
-            </button>
+            <p className="text-[11px] text-[#75808C] self-start sm:self-auto whitespace-nowrap">
+              Entry {config.entryStartTime} · Late after {config.lateCutoffTime}
+            </p>
           )}
         </div>
 

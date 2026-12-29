@@ -27,6 +27,7 @@ import {
 import {
   appendExportHistoryCloud,
   assignMissingAttendanceTokensCloud,
+  repairAttendanceTokenIndexesCloud,
   bulkMarkGeneratedCloud,
   clearExportHistoryCloud,
   deleteCustomTemplateCloud,
@@ -137,6 +138,10 @@ import {
   subscribeTeacherWorkspace,
   upsertAttendanceOperatorCloud,
 } from './utils/attendanceFirestore';
+import {
+  buildAttendanceQrMarkedEvent,
+  emitAttendanceQrMarked,
+} from './utils/attendanceMarkedHook';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
 const ADMIN_DRAFT_KEY = 'scp_pending_admin_draft';
@@ -795,12 +800,12 @@ export default function App() {
   useEffect(() => {
     const uid = authUser?.uid;
     if (TEACHER_ANDROID || !uid || teacherMode !== 'none' || !studentsLoaded || schoolStatus !== 'active') return;
-    const attendanceOpen = activeModule === 'attendance' && classAssignments.some(a => a.status === 'active');
-    const idMakerSync = activeModule === 'id_maker' && schoolSummary?.enabledModules.attendance === true;
-    if (!attendanceOpen && !idMakerSync) return;
+    const attendanceEnabled = schoolSummary?.enabledModules.attendance !== false;
+    const hasActiveAssignment = classAssignments.some(a => a.status === 'active');
+    if (!attendanceEnabled && !hasActiveAssignment) return;
     const signature = JSON.stringify([uid, schoolSettings.schoolName, students.map(s => [
       s.id, s.name, s.classGrade, s.rollNo, s.idCardNumber, s.cardStatus, s.attendanceToken,
-      s.photoUrl
+      s.photoUrl, s.fatherName, s.motherName, s.contactNumber
     ]), attendanceConfig.timezone, attendanceConfig.workingDays, attendanceConfig.holidays,
       attendanceConfig.entryStartTime, attendanceConfig.lateCutoffTime, attendanceConfig.includeTeacherPhotos]);
     if (teacherProjectionSyncRef.current === signature) return;
@@ -841,18 +846,23 @@ export default function App() {
     }
   };
 
-  // Safe one-time automatic backfill ONLY inside The ID Maker module (never on selector or login)
+  // Assign missing card tokens and rebuild the scan lookup index in ID Maker and Attendance.
   useEffect(() => {
     const uid = authUser?.uid;
-    if (!uid || activeModule !== 'id_maker' || !studentsLoaded || isBackfillingTokens) return;
-    if (autoBackfillAttemptedUidRef.current === uid) return;
+    if (!uid || (activeModule !== 'id_maker' && activeModule !== 'attendance') || !studentsLoaded || isBackfillingTokens) return;
+    if (autoBackfillAttemptedUidRef.current === uid && activeModule !== 'attendance') return;
     const hasMissing = students.some((s) => !isValidAttendanceToken(s.attendanceToken));
-    if (!hasMissing) {
-      autoBackfillAttemptedUidRef.current = uid;
-      return;
-    }
     autoBackfillAttemptedUidRef.current = uid;
-    void handleBackfillMissingTokens(students);
+    void (async () => {
+      if (hasMissing) {
+        await handleBackfillMissingTokens(students);
+      }
+      try {
+        await repairAttendanceTokenIndexesCloud(uid, studentsRef.current);
+      } catch (err) {
+        console.warn('Attendance token index repair warning:', err);
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser?.uid, activeModule, studentsLoaded, students]);
 
@@ -1473,6 +1483,21 @@ export default function App() {
         overrideSchoolName: teacherSchoolName,
       });
       if (result.ok) {
+        const matchedStudent = teacherProjectedStudents.find((student) => student.id === result.student.id);
+        const matchedRoster = teacherRosterRef.current.find((row) => row.studentId === result.student.id);
+        void emitAttendanceQrMarked(
+          buildAttendanceQrMarkedEvent({
+            ownerId: teacherSchoolOwnerId,
+            result,
+            student: matchedStudent || (matchedRoster
+              ? {
+                  name: matchedRoster.name,
+                  classGrade: matchedRoster.classKey,
+                  contactNumber: matchedRoster.contactNumber,
+                }
+              : null),
+          })
+        );
         triggerToast(
           `${result.student.name} marked ${result.status.toUpperCase()} (${result.record.markedTimeLocal}).`
         );
@@ -1488,6 +1513,11 @@ export default function App() {
       }),
       schoolSettings.schoolName
     );
+    try {
+      await repairAttendanceTokenIndexesCloud(uid, studentsRef.current);
+    } catch (err) {
+      console.warn('Attendance token index repair before scan warning:', err);
+    }
     const result = await engine.scanQr({
       ownerId: uid,
       operator: currentOperatorContext,
@@ -1498,6 +1528,14 @@ export default function App() {
       overrideSchoolName: schoolSettings.schoolName,
     });
     if (result.ok) {
+      const matched = studentsRef.current.find((student) => student.id === result.student.id);
+      void emitAttendanceQrMarked(
+        buildAttendanceQrMarkedEvent({
+          ownerId: uid,
+          result,
+          student: matched || null,
+        })
+      );
       triggerToast(
         `${result.student.name} marked ${result.status.toUpperCase()} (${result.record.markedTimeLocal}).`
       );
@@ -1803,29 +1841,13 @@ export default function App() {
       logoUrl: '',
     };
     return (
-      <div className="print-app-shell workspace-shell flex bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
-        <Sidebar
-          activeTab="attendance"
-          onSelectTab={() => undefined}
-          schoolSettings={teacherSettings}
-          currentUser={authUser}
-          studentCount={teacherProjectedStudents.length}
-          isCollapsed={isSidebarCollapsed}
-          onToggleCollapse={() => setIsSidebarCollapsed((v) => !v)}
-          isMobileOpen={isMobileMenuOpen}
-          onCloseMobile={() => setIsMobileMenuOpen(false)}
-          onOpenHelp={() => setIsHelpOpen(true)}
-          onLogout={handleLogout}
-          accessMode="teacher"
-          attendanceSection={attendanceSection}
-          onSelectAttendanceSection={setAttendanceSection}
-        />
+      <div className="print-app-shell workspace-shell teacher-portal-shell flex bg-white overflow-hidden antialiased text-[#142422]">
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
           <TopBar
             activeTab="attendance"
             onSelectTab={() => undefined}
             onOpenAddModal={() => undefined}
-            onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+            onOpenMobileMenu={() => undefined}
             onSelectStudentForEditor={() => undefined}
             students={[]}
             schoolSettings={teacherSettings}

@@ -584,20 +584,20 @@ async function main() {
     'Revoked teacher membership LOSES access to 8-B immediately'
   );
 
-  // 5. Minimal non-PII teacher projections strip ALL private/contact data & preserve QR token
+  // 5. Teacher projections include class-teacher contact fields and still hide unrelated PII
   const projNoPhoto = projectStudentForTeacher(schoolA, sA1, false);
   const projKeys = Object.keys(projNoPhoto);
+  assert(projNoPhoto.fatherName === sA1.fatherName, 'Teacher projection includes father name for the student detail card');
+  assert(projNoPhoto.motherName === (sA1.motherName || ''), 'Teacher projection includes mother name for the student detail card');
+  assert(projNoPhoto.contactNumber === sA1.contactNumber, 'Teacher projection includes registered mobile for the student detail card');
   for (const forbidden of [
-    'contactNumber',
     'emergencyContact',
-    'fatherName',
-    'motherName',
     'address',
     'dob',
     'bloodGroup',
     'attendanceToken',
   ]) {
-    assert(!projKeys.includes(forbidden), `Teacher projection excludes PII field "${forbidden}"`);
+    assert(!projKeys.includes(forbidden), `Teacher projection excludes unrelated field "${forbidden}"`);
   }
   assert(projNoPhoto.photoUrl === '', 'Teacher projection omits photo when includeTeacherPhotos=false');
 

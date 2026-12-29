@@ -1,9 +1,10 @@
 import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, CalendarCheck, ChevronRight, FileBarChart2, Lock, QrCode, Search, SlidersHorizontal, Users } from 'lucide-react';
+import { ArrowRight, CalendarCheck, ChevronRight, FileBarChart2, Lock, QrCode, Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { Student } from '../../types';
 import type { AttendanceConfig, AttendanceRecord, AttendanceDisplayStatus } from '../../types/attendance';
 import { getLocalDateKey, isWorkingDay, parseClassSection } from '../../utils/attendanceCore';
+import { hasValidStudentPhoto } from '../../utils/photoUtils';
 import type { AttendanceSection } from './AttendanceWorkspaceView';
 
 interface TeacherFlatProps {
@@ -35,7 +36,61 @@ function makeRows(students: Student[], records: AttendanceRecord[], date: string
     || (a.student.rollNo || a.student.name).localeCompare(b.student.rollNo || b.student.name, undefined, { numeric: true }));
 }
 
-function FlatRoster({ rows, dateLabel = 'Status', multipleClasses, emptyText }: { rows: TeacherRow[]; dateLabel?: string; multipleClasses?: boolean; emptyText: string }) {
+function StudentDetailModal({ student, onClose }: { student: Student; onClose: () => void }) {
+  const classLabel = className(parseClassSection(student.classGrade).classKey);
+  return (
+    <div className="teacher-flat-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-student-detail-title">
+      <button type="button" className="teacher-flat-modal-backdrop" aria-label="Close student details" onClick={onClose} />
+      <div className="teacher-flat-modal-card">
+        <div className="teacher-flat-modal-head">
+          <h2 id="teacher-student-detail-title">{student.name}</h2>
+          <button type="button" className="teacher-flat-modal-close" aria-label="Close" onClick={onClose}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="teacher-flat-detail-photo">
+          {hasValidStudentPhoto(student.photoUrl) ? (
+            <img src={student.photoUrl} alt="" />
+          ) : (
+            <div className="teacher-flat-detail-photo-fallback" aria-hidden="true">No photo</div>
+          )}
+        </div>
+        <dl className="teacher-flat-detail-fields">
+          <div>
+            <dt>Class</dt>
+            <dd>{classLabel}</dd>
+          </div>
+          <div>
+            <dt>Father&apos;s name</dt>
+            <dd>{student.fatherName || '—'}</dd>
+          </div>
+          <div>
+            <dt>Mother&apos;s name</dt>
+            <dd>{student.motherName || '—'}</dd>
+          </div>
+          <div>
+            <dt>Mobile number</dt>
+            <dd>{student.contactNumber || '—'}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function FlatRoster({
+  rows,
+  dateLabel = 'Status',
+  multipleClasses,
+  emptyText,
+  onSelectStudent,
+}: {
+  rows: TeacherRow[];
+  dateLabel?: string;
+  multipleClasses?: boolean;
+  emptyText: string;
+  onSelectStudent: (student: Student) => void;
+}) {
   return (
     <table className="teacher-flat-roster">
       <thead><tr><th scope="col">Roll</th><th scope="col">Student</th><th scope="col">{dateLabel}</th></tr></thead>
@@ -43,7 +98,12 @@ function FlatRoster({ rows, dateLabel = 'Status', multipleClasses, emptyText }: 
         {rows.length === 0 ? <tr><td colSpan={3} className="teacher-flat-empty">{emptyText}</td></tr> : rows.map(({ student, record, status }) => (
           <tr key={student.id}>
             <td>{student.rollNo || '-'}</td>
-            <td><strong>{student.name}</strong>{multipleClasses && <small>{className(parseClassSection(student.classGrade).classKey)}</small>}</td>
+            <td>
+              <button type="button" className="teacher-flat-student-btn" onClick={() => onSelectStudent(student)}>
+                <strong>{student.name}</strong>
+                {multipleClasses && <small>{className(parseClassSection(student.classGrade).classKey)}</small>}
+              </button>
+            </td>
             <td><div className={'teacher-flat-status teacher-flat-status-' + status}><i aria-hidden="true" /><span>{labels[status]}</span></div>
               {record?.markedTimeLocal && <small className="teacher-flat-time">{record.markedTimeLocal}</small>}
             </td>
@@ -63,6 +123,7 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
   const [status, setStatus] = useState<'all' | 'attended' | AttendanceDisplayStatus>('all');
   const [classFilter, setClassFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const classLabel = assignedClasses.map(className).join(', ') || 'No assigned class';
   const currentRows = useMemo(() => makeRows(students, records, today), [students, records, today]);
   const historyRows = useMemo(() => makeRows(students, records, date).filter(({student}) =>
@@ -94,7 +155,7 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
               <span className={'teacher-flat-day ' + (dayInfo.isWorking ? 'working' : '')}><i aria-hidden="true" />{dayInfo.isWorking ? 'Working day' : dayInfo.reason}</span>
             </section>
             <section className="teacher-flat-section teacher-flat-today">
-              <h2>Today's register</h2>
+              <h2>Today&apos;s register</h2>
               <dl className="teacher-flat-metrics">
                 <div><dd className="teacher-flat-green">{presentCount}</dd><dt>Present</dt></div>
                 <div><dd>{notScannedCount}</dd><dt>Not scanned</dt></div>
@@ -102,13 +163,13 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
               </dl>
               <div className="teacher-flat-progress" role="progressbar" aria-label="Students scanned" aria-valuemin={0} aria-valuemax={Math.max(students.length,1)} aria-valuenow={scanCount}><span style={{ width: (students.length ? Math.min(100,scanCount/students.length*100) : 0) + '%' }} /></div>
               <p>{scanCount} of {students.length} {students.length === 1 ? 'student' : 'students'} scanned</p>
-              <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => onSelectSection('scanner')}><QrCode aria-hidden="true" size={25}/><strong>Scan student QR</strong><ArrowRight aria-hidden="true" size={22}/></button>
-              <p>Teachers mark attendance only by scanning the student QR code.</p>
+              <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => onSelectSection('scanner')}><QrCode aria-hidden="true" size={22}/><strong>Scan student QR</strong><ArrowRight aria-hidden="true" size={20}/></button>
+              <p>Scan the QR on the back of the student ID card.</p>
             </section>
             <section className="teacher-flat-section">
               <div className="teacher-flat-heading-row"><h2>Class register</h2><button type="button" onClick={() => onSelectSection('roster')}>View all <ChevronRight size={17} aria-hidden="true"/></button></div>
-              <p>Assigned class · Read-only</p>
-              <FlatRoster rows={currentRows.slice(0,3)} multipleClasses={assignedClasses.length>1} emptyText="No students available for your assigned class yet. Ask your school administrator to check the roster." />
+              <p>Tap a student to view class and parent contact details.</p>
+              <FlatRoster rows={currentRows.slice(0,3)} multipleClasses={assignedClasses.length>1} emptyText="No students available for your assigned class yet. Ask your school administrator to check the roster." onSelectStudent={setSelectedStudent} />
               <p className="teacher-flat-readonly"><Lock size={18} aria-hidden="true"/> Only the school admin can make manual changes.</p>
             </section>
           </>
@@ -131,9 +192,8 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
               )}
             </div>
             <p className="teacher-flat-banner"><Lock size={18} aria-hidden="true"/> Read-only · Corrections by school admin</p>
-            <FlatRoster rows={filtered} dateLabel={date===today ? "Today's status" : 'Status'} multipleClasses={assignedClasses.length>1} emptyText={students.length ? 'No students match your filters.' : 'No students available for your assigned class yet. Ask your school administrator to check the roster.'}/>
+            <FlatRoster rows={filtered} dateLabel={date===today ? "Today's status" : 'Status'} multipleClasses={assignedClasses.length>1} emptyText={students.length ? 'No students match your filters.' : 'No students available for your assigned class yet. Ask your school administrator to check the roster.'} onSelectStudent={setSelectedStudent} />
             <p className="teacher-flat-total">Showing {filtered.length} of {historyRows.length} {historyRows.length === 1 ? 'student' : 'students'}</p>
-            <p>Only assigned class data is available.</p>
           </>
         ) : (
           <>
@@ -148,9 +208,10 @@ export function TeacherFlatView({ students, records, config, assignedClasses, ac
       <nav className="teacher-flat-nav no-print" aria-label="Attendance Module Tabs">
         {nav.map(({id,label,aria,Icon}) => {
           const selected = activeSection===id || id==='overview' && activeSection==='scanner';
-          return <button type="button" key={id} aria-label={aria} aria-current={selected?'page':undefined} onClick={()=>onSelectSection(id)}><span><Icon size={23} aria-hidden="true"/></span>{label}</button>;
+          return <button type="button" key={id} aria-label={aria} aria-current={selected?'page':undefined} onClick={()=>onSelectSection(id)}><span><Icon size={22} aria-hidden="true"/></span>{label}</button>;
         })}
       </nav>
+      {selectedStudent && <StudentDetailModal student={selectedStudent} onClose={() => setSelectedStudent(null)} />}
     </div>
   );
 }

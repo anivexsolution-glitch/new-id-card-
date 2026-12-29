@@ -335,11 +335,13 @@ service cloud.firestore {
       return data.keys().hasAll([
           'studentId', 'ownerId', 'classSlug', 'classKey', 'className', 'section',
           'name', 'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
+          'fatherName', 'motherName', 'contactNumber',
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'studentId', 'ownerId', 'classSlug', 'classKey', 'className', 'section',
           'name', 'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
+          'fatherName', 'motherName', 'contactNumber',
           'createdAt', 'updatedAt'
         ])
         && data.studentId == studentId
@@ -354,7 +356,10 @@ service cloud.firestore {
         && data.idCardNumber is string && data.idCardNumber.size() <= 64
         && data.cardStatus in ['active', 'lost', 'expired', 'suspended']
         && data.photoUrl is string && data.photoUrl.size() <= 260000
-        && data.tokenStatus in ['active', 'revoked'];
+        && data.tokenStatus in ['active', 'revoked']
+        && data.fatherName is string && data.fatherName.size() <= 140
+        && data.motherName is string && data.motherName.size() <= 140
+        && data.contactNumber is string && data.contactNumber.size() <= 40;
     }
 
     function isValidTeacherScheduleDoc(data, ownerId) {
@@ -1360,7 +1365,8 @@ service cloud.firestore {
           && hasParentUser(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'classSlug', 'classKey', 'className', 'section', 'name',
-            'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus', 'updatedAt'
+            'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
+            'fatherName', 'motherName', 'contactNumber', 'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId)
           && isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')
@@ -1438,9 +1444,10 @@ service cloud.firestore {
     match /attendanceTokens/{token} {
       allow get: if isVerifiedUser()
         && isValidAttendanceToken(token)
-        && resource != null
-        && resource.data.ownerId == request.auth.uid
-        && hasParentUser(resource.data.ownerId);
+        && (
+          (resource == null && hasParentUser(request.auth.uid))
+          || (resource != null && resource.data.ownerId == request.auth.uid && hasParentUser(resource.data.ownerId))
+        );
       allow list: if false;
       allow create: if isVerifiedOwner(incoming().ownerId)
         && isSchoolAllowedAccess(incoming().ownerId)

@@ -295,8 +295,9 @@ export function isTeacherAllowedForClass(
 }
 
 /**
- * Projects a Student record into a minimal non-PII TeacherRosterEntry.
- * Strictly strips guardian phone, emergency contact, father/mother names, address, DOB, and blood group.
+ * Projects a Student record into the assigned-class teacher roster.
+ * Includes photo, class, parent names, and registered mobile for the teacher detail card.
+ * Address, DOB, blood group, emergency contact, and opaque QR tokens stay excluded.
  */
 export function projectStudentForTeacher(
   ownerId: string,
@@ -318,6 +319,9 @@ export function projectStudentForTeacher(
     cardStatus: student.cardStatus || 'active',
     photoUrl: includePhoto ? String(student.photoUrl || '').slice(0, 260000) : '',
     tokenStatus: hasToken ? 'active' : 'revoked',
+    fatherName: String(student.fatherName || '').trim().slice(0, 140),
+    motherName: String(student.motherName || '').trim().slice(0, 140),
+    contactNumber: String(student.contactNumber || '').trim().slice(0, 40),
   };
 }
 
@@ -361,16 +365,16 @@ export function projectScheduleForTeacher(
 }
 
 /**
- * Adapts a minimal non-PII TeacherRosterEntry into a blanked-PII Student view object
- * so teacher roster & report views reuse existing pure calculation functions safely.
+ * Adapts a TeacherRosterEntry into a Student view object so teacher roster,
+ * detail, and report views reuse existing calculation functions safely.
  */
 export function rosterEntryToStudent(entry: TeacherRosterEntry): Student {
   return {
     id: entry.studentId,
     name: entry.name,
-    fatherName: '',
-    motherName: '',
-    contactNumber: '',
+    fatherName: entry.fatherName || '',
+    motherName: entry.motherName || '',
+    contactNumber: entry.contactNumber || '',
     dob: '',
     address: '',
     conveyance: 'No',

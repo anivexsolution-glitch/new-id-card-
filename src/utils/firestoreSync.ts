@@ -613,6 +613,12 @@ export async function upsertStudentCloud(uid: string, student: Student): Promise
         ...updateFields,
         updatedAt: serverTimestamp(),
       });
+      await ensureAttendanceTokenIndexDoc(
+        uid,
+        safeId,
+        existingToken,
+        existingAssignedAt || new Date().toISOString()
+      );
       return;
     }
 
@@ -687,6 +693,21 @@ export async function deleteStudentCloud(uid: string, studentId: string): Promis
       }
     }
     batch.delete(studentRef);
+    const rosterRef = doc(db, 'users', uid, 'teacherRoster', safeId);
+    const rosterSnap = await getDoc(rosterRef);
+    if (rosterSnap.exists()) {
+      batch.delete(rosterRef);
+    }
+    if (snap.exists()) {
+      const data = snap.data() as Record<string, unknown>;
+      if (isValidAttendanceToken(data.attendanceToken)) {
+        const mirrorRef = doc(db, 'teacherQrTokens', data.attendanceToken);
+        const mirrorSnap = await getDoc(mirrorRef);
+        if (mirrorSnap.exists()) {
+          batch.delete(mirrorRef);
+        }
+      }
+    }
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -702,6 +723,9 @@ export async function deleteStudentsBatchCloud(uid: string, studentIds: string[]
       const snaps = await Promise.all(
         slice.map((rawId) => getDoc(doc(db, 'users', uid, 'students', sanitizeDocId(rawId, 'std'))))
       );
+      const rosterSnaps = await Promise.all(
+        slice.map((rawId) => getDoc(doc(db, 'users', uid, 'teacherRoster', sanitizeDocId(rawId, 'std'))))
+      );
       const batch = writeBatch(db);
       for (let j = 0; j < slice.length; j++) {
         const safeId = sanitizeDocId(slice[j], 'std');
@@ -710,9 +734,17 @@ export async function deleteStudentsBatchCloud(uid: string, studentIds: string[]
           const data = snap.data() as Record<string, unknown>;
           if (isValidAttendanceToken(data.attendanceToken)) {
             batch.delete(doc(db, 'attendanceTokens', data.attendanceToken));
+            const mirrorRef = doc(db, 'teacherQrTokens', data.attendanceToken);
+            const mirrorSnap = await getDoc(mirrorRef);
+            if (mirrorSnap.exists()) {
+              batch.delete(mirrorRef);
+            }
           }
         }
         batch.delete(doc(db, 'users', uid, 'students', safeId));
+        if (rosterSnaps[j].exists()) {
+          batch.delete(doc(db, 'users', uid, 'teacherRoster', safeId));
+        }
       }
       await batch.commit();
     }
@@ -1180,6 +1212,54 @@ export async function assignMissingAttendanceTokensCloud(
     });
 
     return { assignedCount, updatedStudents };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+async function ensureAttendanceTokenIndexDoc(
+  uid: string,
+  studentId: string,
+  token: string,
+  assignedAt: string
+): Promise<void> {
+  const tokenRef = doc(db, 'attendanceTokens', token);
+  const existing = await getDoc(tokenRef);
+  if (existing.exists()) return;
+  await setDoc(tokenRef, {
+    ...buildAttendanceTokenDocPayload(uid, studentId, token, assignedAt),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Rebuilds missing `/attendanceTokens/{token}` lookup rows for students who already
+ * have a persisted card token. Scanning reads this index; printed cards only need
+ * the token stored on the student record, so a missing index made valid QR scans fail.
+ */
+export async function repairAttendanceTokenIndexesCloud(
+  uid: string,
+  students: ReadonlyArray<Student>
+): Promise<{ repairedCount: number }> {
+  const path = `attendanceTokens`;
+  let repairedCount = 0;
+  try {
+    for (const student of students) {
+      if (!isValidAttendanceToken(student.attendanceToken)) continue;
+      const safeId = sanitizeDocId(student.id, 'std');
+      const tokenRef = doc(db, 'attendanceTokens', student.attendanceToken);
+      const snap = await getDoc(tokenRef);
+      if (snap.exists()) continue;
+      await ensureAttendanceTokenIndexDoc(
+        uid,
+        safeId,
+        student.attendanceToken,
+        student.attendanceTokenAssignedAt || new Date().toISOString()
+      );
+      repairedCount += 1;
+    }
+    return { repairedCount };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

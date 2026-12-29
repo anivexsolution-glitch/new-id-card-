@@ -17,7 +17,7 @@
   width: 100%;
   line-height: 1.45;
 }
-.teacher-flat-content { width: min(100%, 850px); margin-inline: auto; padding: 1.125rem 1.125rem 1.25rem; flex: 1 0 auto; min-width: 0; }
+.teacher-flat-content { width: min(100%, 850px); margin-inline: auto; padding: 1.25rem 1.15rem 1.4rem; flex: 1 0 auto; min-width: 0; }
 .teacher-flat-content > p, .teacher-flat-content section > p, .teacher-flat-title p, .teacher-flat-class p { color: var(--teacher-muted); font-size: 0.875rem; margin-block: 0.25rem 0; }
 .teacher-flat-title h1 { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.035em; margin: 0; line-height: 1.15; }
 .teacher-flat-title { padding-bottom: 0.875rem; }
@@ -48,6 +48,8 @@
 .teacher-flat-roster td { border-bottom: 1px solid var(--teacher-line); padding: 0.85rem 0.3rem; vertical-align: middle; overflow-wrap: anywhere; }
 .teacher-flat-roster td:first-child { color: var(--teacher-muted); font-variant-numeric: tabular-nums; }
 .teacher-flat-roster td strong { font-weight: 650; }
+.teacher-flat-student-btn { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 0; color: inherit; }
+.teacher-flat-student-btn:focus-visible { outline: 2px solid var(--teacher-green); outline-offset: 2px; border-radius: 0.25rem; }
 .teacher-flat-roster td small { display: block; font-size: 0.68rem; color: var(--teacher-muted); margin-top: 0.18rem; }
 .teacher-flat-status { font-weight: 620; font-size: 0.8rem; display: flex; gap: 0.3rem; align-items: baseline; color: var(--teacher-muted); }
 .teacher-flat-status-present { color: var(--teacher-green); }
@@ -70,7 +72,21 @@
 .teacher-flat-chips button[aria-pressed=true] { color: var(--teacher-green); font-weight: 700; background: var(--teacher-selected); border-color: var(--teacher-green); }
 .teacher-flat-banner { padding: 0.75rem; background: var(--teacher-soft); border-radius: 0.45rem; margin-block: 0.75rem !important; }
 .teacher-flat-total { padding-top: 0.65rem; margin-top: 0.8rem !important; }
-.teacher-flat-nav { position: sticky; bottom: 0; z-index: 15; width: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); background: #fff; border-top: 1px solid var(--teacher-line); padding: 0.5rem 0.7rem max(0.45rem,env(safe-area-inset-bottom)); }
+.teacher-flat-nav { position: sticky; bottom: 0; z-index: 15; width: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); background: #fff; border-top: 1px solid var(--teacher-line); padding: 0.45rem 0.7rem max(0.5rem,env(safe-area-inset-bottom)); }
+.teacher-flat-modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: end center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+.teacher-flat-modal-backdrop { position: absolute; inset: 0; border: 0; background: rgba(20, 36, 34, 0.42); }
+.teacher-flat-modal-card { position: relative; width: min(100%, 420px); background: #fff; border-radius: 1rem 1rem 0.75rem 0.75rem; padding: 1.1rem 1.15rem 1.25rem; box-shadow: 0 16px 40px rgba(20, 36, 34, 0.18); }
+.teacher-flat-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
+.teacher-flat-modal-head h2 { margin: 0; font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; }
+.teacher-flat-modal-close { width: 2.25rem; height: 2.25rem; display: grid; place-items: center; border-radius: 999px; background: var(--teacher-soft); color: var(--teacher-ink); }
+.teacher-flat-detail-photo { display: grid; place-items: center; margin-bottom: 1rem; }
+.teacher-flat-detail-photo img, .teacher-flat-detail-photo-fallback { width: 7.25rem; height: 9rem; object-fit: cover; border-radius: 0.7rem; border: 1px solid var(--teacher-line); background: var(--teacher-soft); }
+.teacher-flat-detail-photo-fallback { display: grid; place-items: center; color: var(--teacher-muted); font-size: 0.78rem; }
+.teacher-flat-detail-fields { display: grid; gap: 0.7rem; margin: 0; }
+.teacher-flat-detail-fields div { display: grid; gap: 0.15rem; padding-bottom: 0.65rem; border-bottom: 1px solid var(--teacher-line); }
+.teacher-flat-detail-fields div:last-child { border-bottom: 0; padding-bottom: 0; }
+.teacher-flat-detail-fields dt { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--teacher-muted); }
+.teacher-flat-detail-fields dd { margin: 0; font-size: 0.98rem; font-weight: 650; color: var(--teacher-ink); }
 .teacher-flat-nav button { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; color: var(--teacher-muted); font-size: 0.75rem !important; font-weight: 500; min-height: 3.2rem; }
 .teacher-flat-nav button span { width: 2.4rem; height: 2.1rem; display: grid; place-items: center; border-radius: 0.55rem; }
 .teacher-flat-nav button[aria-current=page] { color: var(--teacher-green); font-weight: 700; }

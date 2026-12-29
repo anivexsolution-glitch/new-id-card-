@@ -195,7 +195,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
           const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'dontInvert',
+            inversionAttempts: 'attemptBoth',
           });
           if (decoded && decoded.data) {
             const now = Date.now();
@@ -510,12 +510,6 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                     </p>
                   </div>
                 </div>
-                {lastResult.simulatedNotification && (
-                  <p className="text-[11px] text-[#536477] pt-2 border-t border-[#E3E7EB]">
-                    Simulated outbox: {lastResult.simulatedNotification.deliveryStatus} ·{' '}
-                    {lastResult.simulatedNotification.maskedRecipient} (NOT CONNECTED)
-                  </p>
-                )}
               </div>
             ) : (
               <div className="space-y-3">

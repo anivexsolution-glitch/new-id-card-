@@ -149,6 +149,28 @@ export function encodeAttendanceQrPayload(token: string): string {
   return `${ATTENDANCE_QR_PREFIX}:${ATTENDANCE_QR_DOMAIN}:${ATTENDANCE_QR_VERSION}:${token}`;
 }
 
+const ATTENDANCE_PAYLOAD_EXTRACT =
+  /ANIVEX:ATTENDANCE:(\d+):([A-Za-z0-9_-]{32,64})/;
+
+/**
+ * Normalizes camera, USB-wedge, and image-decode output into a candidate payload.
+ * USB scanners sometimes prefix AIM identifiers such as "]Q3".
+ */
+export function normalizeAttendanceQrScanInput(rawPayload: string): string {
+  let value = rawPayload.replace(/^\uFEFF/, '').trim();
+  if (value.includes('\n') || value.includes('\r')) {
+    return value;
+  }
+  if (value.startsWith(']Q') && value.length > 3) {
+    value = value.slice(3).trim();
+  }
+  const extracted = value.match(ATTENDANCE_PAYLOAD_EXTRACT);
+  if (extracted) {
+    return `ANIVEX:ATTENDANCE:${extracted[1]}:${extracted[2]}`;
+  }
+  return value;
+}
+
 /**
  * Strictly parses and validates a scanned Attendance QR payload.
  * Rejects malformed strings, PII blobs, URLs, and unsupported versions.
@@ -162,7 +184,7 @@ export function parseAttendanceQrPayload(rawPayload: unknown): AttendanceQrParse
     };
   }
 
-  const trimmed = rawPayload.trim();
+  const trimmed = normalizeAttendanceQrScanInput(rawPayload);
   // Reject multi-line or oversized inputs immediately
   if (trimmed.length > 128 || trimmed.includes('\n') || trimmed.includes('\r')) {
     return {

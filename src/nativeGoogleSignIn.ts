@@ -16,6 +16,7 @@ interface NativeGoogleResponse {
   ok: boolean;
   idToken?: string;
   code?: string;
+  message?: string;
 }
 
 interface NativeGoogleRequest {
@@ -42,6 +43,29 @@ function createRequestId(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function nativeGoogleErrorMessage(code: string, nativeMessage?: string): string {
+  const detail = (nativeMessage || '').trim();
+  switch (code) {
+    case 'GOOGLE_CANCELLED':
+      return 'Google sign-in was cancelled.';
+    case 'GOOGLE_NO_CREDENTIAL':
+      return 'No Google account is available on this device. Add an account in Android Settings and try again.';
+    case 'GOOGLE_CONFIG_MISSING':
+      return 'Google sign-in is not configured for this APK yet.';
+    case 'GOOGLE_CONFIG':
+    case 'GOOGLE_DEVELOPER_ERROR':
+      return detail
+        || 'Google sign-in is not registered for this APK. Add this app’s SHA-1 fingerprint in Firebase Console → Project settings → Android app, then try again.';
+    case 'GOOGLE_NETWORK':
+      return 'Google sign-in could not reach Google Play services. Check your connection and try again.';
+    case 'GOOGLE_INTERRUPTED':
+      return 'Google sign-in was interrupted. Keep the Teacher app open and try again.';
+    default:
+      return detail
+        || 'Google sign-in could not start. Check Google Play services and try again.';
+  }
 }
 
 function getNativeIdToken(): Promise<string> {
@@ -87,16 +111,7 @@ function getNativeIdToken(): Promise<string> {
   }).then((response) => {
     if (!response.ok) {
       const code = response.code || 'GOOGLE_UNAVAILABLE';
-      if (code === 'GOOGLE_CANCELLED') {
-        throw new NativeGoogleSignInError('Google sign-in was cancelled.', 'native-google/cancelled');
-      }
-      if (code === 'GOOGLE_NO_CREDENTIAL') {
-        throw new NativeGoogleSignInError('No Google account is available on this device. Add an account in Android Settings and try again.', 'native-google/no-account');
-      }
-      if (code === 'GOOGLE_CONFIG_MISSING') {
-        throw new NativeGoogleSignInError('Google sign-in is not configured for this APK yet.', 'native-google/config');
-      }
-      throw new NativeGoogleSignInError('Google sign-in could not start. Check Google Play services and try again.', 'native-google/unavailable');
+      throw new NativeGoogleSignInError(nativeGoogleErrorMessage(code, response.message), 'native-google/' + code.toLowerCase().replace(/_/g, '-'));
     }
     if (!response.idToken) {
       throw new NativeGoogleSignInError('Google did not return a sign-in credential.', 'native-google/no-token');

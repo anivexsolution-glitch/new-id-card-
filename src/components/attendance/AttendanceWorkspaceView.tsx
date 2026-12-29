@@ -50,6 +50,8 @@ interface AttendanceWorkspaceViewProps {
   notifications: AttendanceNotificationOutboxItem[];
   operators: AttendanceOperator[];
   isTeacherPortal?: boolean;
+  teacherUserName?: string;
+  onTeacherLogout?: () => void;
   teacherMemberships?: TeacherMembership[];
   classAssignments?: ClassTeacherAssignment[];
   sessionInvites?: TeacherInvite[];
@@ -89,6 +91,8 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   notifications,
   operators,
   isTeacherPortal = false,
+  teacherUserName,
+  onTeacherLogout,
   teacherMemberships = [],
   classAssignments = [],
   sessionInvites = [],
@@ -159,6 +163,9 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
         assignedClasses={classAssignments.filter((a) => a.status === 'active' && assignedSlugs.has(a.classSlug)).map((a) => a.classKey)}
         activeSection={effectiveSection}
         onSelectSection={onSelectSection}
+        schoolName={schoolName}
+        userName={teacherUserName}
+        onLogout={onTeacherLogout}
       >
         {effectiveSection === 'scanner' && (
           <AttendanceScannerPanel
@@ -168,11 +175,12 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
             operator={operator}
             cameraOnly
             schoolName={schoolName}
+            onExitCamera={() => onSelectSection('overview')}
             onScanPayload={onScanPayload}
           />
         )}
         {effectiveSection === 'reports' && (
-          <AttendanceReportsPanel students={students} records={records} sessions={sessions} config={config} schoolName={schoolName} />
+          <AttendanceReportsPanel students={students} records={records} sessions={sessions} config={config} schoolName={schoolName} teacherLayout />
         )}
       </TeacherFlatView>
     );

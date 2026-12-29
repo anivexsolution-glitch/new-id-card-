@@ -23,6 +23,7 @@ interface AttendanceReportsPanelProps {
   sessions: AttendanceSession[];
   config: AttendanceConfig;
   schoolName: string;
+  teacherLayout?: boolean;
 }
 
 type ReportTab = 'daily_class' | 'daily_student' | 'monthly_student' | 'monthly_class';
@@ -45,6 +46,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   sessions,
   config,
   schoolName,
+  teacherLayout = false,
 }) => {
   const todayKey = useMemo(
     () => getLocalDateKey(new Date(), config.timezone),
@@ -188,12 +190,29 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   };
 
   const isMonthly = reportTab === 'monthly_student' || reportTab === 'monthly_class';
+  const byStudent = reportTab === 'daily_student' || reportTab === 'monthly_student';
+  const summary = dailyClassRows[0];
+  const presentShare = summary && summary.totalStudents ? (summary.present / summary.totalStudents) * 100 : 0;
+  const lateShare = summary && summary.totalStudents ? (summary.late / summary.totalStudents) * 100 : 0;
+  const absentShare = summary && summary.totalStudents ? ((summary.absent + summary.notMarked) / summary.totalStudents) * 100 : 0;
 
   return (
-    <div className="attendance-reports min-w-0 space-y-4">
+    <div className={'attendance-reports min-w-0 space-y-4' + (teacherLayout ? ' teacher-reports' : '')}>
       {/* Sub-tabs & Export Bar */}
       <div className="no-print bg-white border border-[#E3E7EB] rounded-[12px] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
+          {teacherLayout ? (
+            <div className="grid gap-2 w-full">
+              <div className="teacher-report-segment" role="group" aria-label="Report period">
+                <button type="button" aria-pressed={!isMonthly} onClick={() => setReportTab(byStudent ? 'daily_student' : 'daily_class')}>Daily</button>
+                <button type="button" aria-pressed={isMonthly} onClick={() => setReportTab(byStudent ? 'monthly_student' : 'monthly_class')}>Monthly</button>
+              </div>
+              <div className="teacher-report-segment" role="group" aria-label="Report grouping">
+                <button type="button" aria-pressed={!byStudent} onClick={() => setReportTab(isMonthly ? 'monthly_class' : 'daily_class')}>By Class</button>
+                <button type="button" aria-pressed={byStudent} aria-label="Daily Student" onClick={() => setReportTab(isMonthly ? 'monthly_student' : 'daily_student')}>By Student</button>
+              </div>
+            </div>
+          ) : (
           <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap items-center gap-1 border-b sm:border-b-0 border-[#E3E7EB] pb-2 sm:pb-0">
             {(
               [
@@ -218,6 +237,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
               </button>
             ))}
           </div>
+          )}
 
           {!TEACHER_ANDROID && <div className="attendance-report-exports grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2 min-w-0">
             <button
@@ -290,6 +310,21 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
 
       {/* Printable Report Surface */}
       <div className="attendance-report-print attendance-report-landscape bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
+        {teacherLayout && reportTab === 'daily_class' && summary && (
+          <div className="px-5 pt-4">
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div><strong className="block text-lg">{summary.totalStudents}</strong><span className="text-[11px] text-[#8E8E93]">Total</span></div>
+              <div><strong className="block text-lg">{summary.present}</strong><span className="text-[11px] text-[#8E8E93]">Present</span></div>
+              <div><strong className="block text-lg">{summary.late}</strong><span className="text-[11px] text-[#8E8E93]">Late</span></div>
+              <div><strong className="block text-lg">{summary.absent}</strong><span className="text-[11px] text-[#8E8E93]">Absent</span></div>
+            </div>
+            <div className="teacher-report-bar" aria-hidden="true">
+              <span style={{ width: presentShare + '%' }} />
+              <span style={{ width: lateShare + '%' }} />
+              <span style={{ width: absentShare + '%' }} />
+            </div>
+          </div>
+        )}
         <div className="px-5 py-4 border-b border-[#E3E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-[#202B38]">

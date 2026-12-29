@@ -1912,27 +1912,9 @@ export default function App() {
         />
       );
     }
-    const teacherSettings: SchoolSettings = {
-      ...DEFAULT_SCHOOL_SETTINGS,
-      schoolName: teacherSchoolName || 'School',
-      logoUrl: '',
-    };
     return (
-      <div className="print-app-shell workspace-shell teacher-portal-shell flex bg-white overflow-hidden antialiased text-[#142422]">
+      <div className="print-app-shell workspace-shell teacher-portal-shell flex overflow-hidden antialiased">
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <TopBar
-            activeTab="attendance"
-            onSelectTab={() => undefined}
-            onOpenAddModal={() => undefined}
-            onOpenMobileMenu={() => undefined}
-            onSelectStudentForEditor={() => undefined}
-            students={[]}
-            schoolSettings={teacherSettings}
-            currentUser={authUser}
-            isDemoMode={false}
-            onLogout={handleLogout}
-            accessMode="teacher"
-          />
           {toastState && (
             <div className="no-print workspace-toast fixed z-50 bg-[#202B38] text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-start gap-2 border border-[#E3E7EB]/20">
               {toastState.tone === 'error' ? (
@@ -1958,6 +1940,8 @@ export default function App() {
               notifications={[]}
               operators={[]}
               isTeacherPortal={true}
+              teacherUserName={authUser?.displayName || authUser?.email || 'Teacher'}
+              onTeacherLogout={handleLogout}
               classAssignments={teacherOwnAssignments}
               onScanPayload={handleAttendanceScan}
               onMarkManual={handleAttendanceManualMark}

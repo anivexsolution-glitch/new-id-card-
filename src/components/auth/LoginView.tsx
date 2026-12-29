@@ -38,6 +38,7 @@ import type {
   PendingTeacherSignupDraft,
 } from '../../types/saas';
 import { normalizeSchoolCode } from '../../utils/saasCore';
+import './teacher-login.css';
 
 export type { LoginIntent };
 
@@ -337,11 +338,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const anyBusy = isGoogleLoading || isEmailLoading || isResetLoading || isVerifyActionLoading;
 
   return (
-    <div className="school-portal-shell bg-[#F5F6F7] flex flex-col justify-start sm:justify-center items-center px-3.5 sm:px-6 py-5 sm:py-10">
+    <div className={`school-portal-shell ${teacherOnly ? 'teacher-login-shell' : 'bg-[#F5F6F7]'} flex flex-col justify-start sm:justify-center items-center px-3.5 sm:px-6 py-5 sm:py-10`}>
       <div className="w-full max-w-[460px] min-w-0">
         {/* Brand Header */}
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-xl bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden">
+          <div className={teacherOnly ? 'teacher-login-icon shrink-0' : 'w-12 h-12 rounded-xl bg-[#24364B] border border-[#E3E7EB] flex items-center justify-center shrink-0 overflow-hidden'}>
             {!teacherOnly && schoolSettings.logoUrl ? (
               <img
                 src={schoolSettings.logoUrl}
@@ -350,12 +351,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <CreditCard className="w-6 h-6 text-[#E5C192]" />
+              <CreditCard className={`w-6 h-6 ${teacherOnly ? 'text-white' : 'text-[#E5C192]'}`} />
             )}
           </div>
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-normal text-[#202B38] leading-tight">
-              ScholarCard Pro
+              {teacherOnly ? 'ScholarCard Pro' : 'ScholarCard Pro'}
             </h1>
             <p className="text-xs text-[#536477] leading-snug">
               {teacherOnly ? 'Teacher Attendance' : 'School Identity, ID Cards & Attendance'}
@@ -446,7 +447,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
+          <div className={teacherOnly ? 'teacher-login-card' : 'bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm'}>
             {/* Compact Flat Segmented Selector: School Admin Login vs Teacher Login */}
             {!teacherOnly && <div className="px-4 sm:px-5 pt-5">
               <div
@@ -484,11 +485,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>}
 
             {/* Sign In / Create Account Tabs */}
-            <div className="grid grid-cols-2 border-b border-[#E3E7EB] mt-4">
+            <div className={teacherOnly ? 'teacher-login-segment' : 'grid grid-cols-2 border-b border-[#E3E7EB] mt-4'}>
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className={`min-h-[44px] py-2.5 text-sm font-semibold transition-colors cursor-pointer border-b-2 ${
+                aria-pressed={teacherOnly ? authMode === 'signin' : undefined}
+                className={teacherOnly
+                  ? (authMode === 'signin' ? 'is-active' : '')
+                  : `min-h-[44px] py-2.5 text-sm font-semibold transition-colors cursor-pointer border-b-2 ${
                   authMode === 'signin'
                     ? 'text-[#202B38] border-[#24364B]'
                     : 'text-[#75808C] border-transparent hover:text-[#202B38]'
@@ -499,7 +503,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signup')}
-                className={`min-h-[44px] py-2.5 text-sm font-semibold transition-colors cursor-pointer border-b-2 ${
+                aria-pressed={teacherOnly ? authMode === 'signup' : undefined}
+                className={teacherOnly
+                  ? (authMode === 'signup' ? 'is-active' : '')
+                  : `min-h-[44px] py-2.5 text-sm font-semibold transition-colors cursor-pointer border-b-2 ${
                   authMode === 'signup'
                     ? 'text-[#202B38] border-[#24364B]'
                     : 'text-[#75808C] border-transparent hover:text-[#202B38]'
@@ -778,7 +785,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   type="submit"
                   disabled={anyBusy}
-                  className="w-full min-h-[46px] bg-[#24364B] hover:bg-[#304A64] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer mt-1"
+                  className={`w-full min-h-[46px] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer mt-1 ${teacherOnly ? 'teacher-login-cta' : 'bg-[#24364B] hover:bg-[#304A64] rounded-lg'}`}
                 >
                   {isEmailLoading ? (
                     <>
@@ -819,7 +826,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={anyBusy}
-                className="w-full min-h-[46px] bg-white hover:bg-[#F5F6F7] text-[#202B38] border border-[#E3E7EB] text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
+                aria-label="Google"
+                className={`w-full min-h-[46px] text-sm font-semibold transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer ${teacherOnly ? 'teacher-login-google' : 'bg-white hover:bg-[#F5F6F7] text-[#202B38] border border-[#E3E7EB] rounded-lg'}`}
               >
                 {isGoogleLoading ? (
                   <>
@@ -846,7 +854,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                       />
                     </svg>
-                    <span>Google</span>
+                    <span>{teacherOnly ? 'Continue with Google' : 'Google'}</span>
                   </>
                 )}
               </button>
@@ -868,7 +876,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         )}
 
         {/* Developer Footer */}
-        <div className="mt-4 bg-white rounded-[10px] border border-[#E3E7EB] px-4 py-2.5 text-[11px] text-[#536477]">
+        <div className={`mt-4 px-4 py-2.5 text-[11px] text-[#536477] ${teacherOnly ? 'teacher-login-footer' : 'bg-white rounded-[10px] border border-[#E3E7EB]'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-[#202B38]">
               <Building2 className="w-3.5 h-3.5 text-[#A77C50] shrink-0" />

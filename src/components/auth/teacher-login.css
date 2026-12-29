@@ -1,0 +1,70 @@
+.teacher-login-shell {
+  background: #F2F2F7 !important;
+  color: #1C1C1E;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+.teacher-login-shell .teacher-login-icon {
+  width: 3.15rem;
+  height: 3.15rem;
+  border-radius: 16px;
+  background: #1C1C1E;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.teacher-login-shell h1 {
+  font-size: 1.7rem !important;
+  font-weight: 760 !important;
+  letter-spacing: -0.02em;
+  color: #1C1C1E !important;
+}
+.teacher-login-card {
+  background: #fff;
+  border-radius: 20px;
+  border: 1px solid rgba(0,0,0,0.04);
+  box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  overflow: hidden;
+}
+.teacher-login-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.2rem;
+  margin: 1rem 1rem 0;
+  padding: 0.22rem;
+  background: #E5E5EA;
+  border-radius: 12px;
+}
+.teacher-login-segment button {
+  min-height: 2.4rem;
+  border-radius: 10px;
+  font-weight: 650;
+  color: #636366;
+}
+.teacher-login-segment button[aria-pressed="true"],
+.teacher-login-segment button.is-active {
+  background: #1C1C1E;
+  color: #fff;
+}
+.teacher-login-shell input {
+  background: #F2F2F7 !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  color: #1C1C1E !important;
+}
+.teacher-login-cta {
+  background: #1C1C1E !important;
+  color: #fff !important;
+  border-radius: 999px !important;
+}
+.teacher-login-cta:hover { background: #2C2C2E !important; }
+.teacher-login-google {
+  background: #fff !important;
+  color: #1C1C1E !important;
+  border: 1px solid #E5E5EA !important;
+  border-radius: 999px !important;
+}
+.teacher-login-footer {
+  background: transparent !important;
+  border: 0 !important;
+  color: #8E8E93 !important;
+}

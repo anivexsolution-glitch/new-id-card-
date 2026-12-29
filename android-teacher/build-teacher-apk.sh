@@ -66,7 +66,7 @@ chmod +x ./gradlew
 ./gradlew --no-daemon :app:assembleRelease
 
 BUILT="$PROJECT/app/build/outputs/apk/release/app-release.apk"
-APK="$OUTPUT_DIRECTORY/ScholarCard-Teacher-1.0.10.apk"
+APK="$OUTPUT_DIRECTORY/ScholarCard-Teacher-1.0.11.apk"
 if [[ ! -f "$BUILT" ]]; then
   echo "Gradle completed without producing the teacher APK." >&2
   exit 1

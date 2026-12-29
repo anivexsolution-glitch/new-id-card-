@@ -83,7 +83,10 @@ export function normalizeClassSlug(classKey: string): string {
 
 export function makeRecordId(dateKey: string, studentId: string): string {
   const compactDate = String(dateKey).replace(/-/g, '').slice(0, 8);
-  const safeStudent = sanitizeAttDocId(studentId, 'std').slice(0, 80);
+  const raw = String(studentId || '').trim();
+  // Teacher QR rules require recordId == att_<YYYYMMDD>_<studentId>. Keep a
+  // valid student id unchanged so the written path matches that contract.
+  const safeStudent = /^[A-Za-z0-9_-]{1,80}$/.test(raw) ? raw : sanitizeAttDocId(raw, 'std').slice(0, 80);
   return `att_${compactDate}_${safeStudent}`;
 }
 
@@ -812,7 +815,8 @@ export function createAttendanceEngine(
             : msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')
               ? 'permission-denied'
               : 'error';
-        return failScan('STORAGE_ERROR', `Could not record attendance [${code}]. ${msg.replace(/\s+/g, ' ').trim().slice(0, 120)}`);
+        const step = params.operator.role === 'teacher' ? 'proof/record' : 'record';
+        return failScan('STORAGE_ERROR', `Could not record attendance [${code} · ${step}]. ${msg.replace(/\s+/g, ' ').trim().slice(0, 120)}`);
       }
     },
 

@@ -109,11 +109,11 @@ function firestoreErrorCode(err: unknown): string {
   return '';
 }
 
-function storageFailureMessage(err: unknown): string {
+function storageFailureMessage(err: unknown, step: string): string {
   const code = firestoreErrorCode(err) || 'error';
   const raw = err instanceof Error ? err.message : String(err);
   const detail = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
-  return `Could not record attendance [${code}]${detail ? `. ${detail}` : ''}`;
+  return `Could not record attendance [${code} · ${step}]${detail ? `. ${detail}` : ''}`;
 }
 
 function duplicateMessage(record: { status?: string; markedTimeLocal?: string } | null | undefined): string {
@@ -355,7 +355,9 @@ export async function prepareFastQrAttendanceScan(
       } catch (readErr) {
         // Teachers can be denied a missing-record read on some rule evaluations.
         // Continue to the guarded create instead of treating that as tenant isolation.
-        if (!input.teacherMode) throw readErr;
+        if (!input.teacherMode) {
+          return fail('STORAGE_ERROR', storageFailureMessage(readErr, 'record-read'));
+        }
       }
       const sessionSnap = input.teacherMode ? null : await getDoc(sessionRef);
       if (recordSnap?.exists()) {
@@ -466,7 +468,27 @@ export async function prepareFastQrAttendanceScan(
         });
       }
 
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (writeErr) {
+        const writeCode = firestoreErrorCode(writeErr);
+        const writeMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
+        if (writeCode === 'already-exists' || /already exists/i.test(writeMsg)) {
+          return fail('DUPLICATE_SCAN', duplicateMessage(record), { existingRecord: record, student: summary });
+        }
+        if (writeCode === 'permission-denied' || /permission/i.test(writeMsg) || /insufficient/i.test(writeMsg)) {
+          try {
+            const existingSnap = await getDoc(recordRef);
+            if (existingSnap.exists()) {
+              const existing = recordFromSnap(record.id, existingSnap.data() as Record<string, unknown>);
+              return fail('DUPLICATE_SCAN', duplicateMessage(existing), { existingRecord: existing, student: summary });
+            }
+          } catch {
+            // Existing-record reads can also be denied; keep the original write error.
+          }
+        }
+        return fail('STORAGE_ERROR', storageFailureMessage(writeErr, input.teacherMode ? 'proof/record' : 'record'));
+      }
 
       const auditId = makeAuditId('qr', dateKey, student.id);
       try {
@@ -510,7 +532,7 @@ export async function prepareFastQrAttendanceScan(
           // Existing-record reads can also be denied; keep the original write error.
         }
       }
-      return fail('STORAGE_ERROR', storageFailureMessage(err));
+      return fail('STORAGE_ERROR', storageFailureMessage(err, input.teacherMode ? 'proof/record' : 'record'));
     }
   };
 

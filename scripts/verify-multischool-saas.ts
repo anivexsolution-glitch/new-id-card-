@@ -297,7 +297,7 @@ assert(topBarTsx.includes('{!isIdMakerModule ? null'), 'TopBar hides ID Maker CT
 assert(appTsx.includes("const [activeModule, setActiveModule] = useState<ActiveModule>('none')"), 'App defaults to clean Module Selector (activeModule = none)');
 assert(appTsx.includes("if (activeModule === 'id_maker')"), 'App mounts ID Maker listeners only when activeModule === id_maker');
 assert(appTsx.includes("if (activeModule === 'attendance')"), 'App mounts Attendance listeners only when activeModule === attendance');
-assert(appTsx.includes("activeModule !== 'id_maker'"), 'Auto token backfill runs strictly inside ID Maker module');
+assert(appTsx.includes("activeModule !== 'id_maker' && activeModule !== 'attendance'"), 'Auto token backfill and index repair run in ID Maker and Attendance');
 assert(appTsx.includes('unsubIdMaker();') && appTsx.includes('unsubAttendance();'), 'Switching modules explicitly unmounts previous module listeners');
 assert(appTsx.includes('subscribeSchoolStudentsOnly'), 'Attendance mode avoids mounting template and export-history listeners');
 

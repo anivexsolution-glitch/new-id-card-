@@ -159,6 +159,9 @@
     height: 100vh;
     height: 100dvh;
     min-width: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
   .workspace-shell .print-main {
     min-height: 0;

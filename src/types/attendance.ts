@@ -227,8 +227,9 @@ export interface ClassTeacherAssignment {
 }
 
 /**
- * Minimal non-PII student projection for assigned class teachers.
- * Excludes guardian phone, emergency contact, parent names, address, DOB, blood group.
+ * Assigned-class student projection for class teachers.
+ * Includes the contact fields a class teacher needs on the student detail card.
+ * Address, DOB, blood group, emergency contact, and opaque QR tokens stay excluded.
  */
 export interface TeacherRosterEntry {
   studentId: string;
@@ -243,6 +244,9 @@ export interface TeacherRosterEntry {
   cardStatus: 'active' | 'lost' | 'expired' | 'suspended';
   photoUrl: string;
   tokenStatus: 'active' | 'revoked';
+  fatherName: string;
+  motherName: string;
+  contactNumber: string;
 }
 
 /**

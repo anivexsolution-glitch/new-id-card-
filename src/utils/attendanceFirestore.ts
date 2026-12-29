@@ -156,6 +156,22 @@ function stripTimestamps<T>(raw: Record<string, unknown>): T {
   return rest as T;
 }
 
+function normalizeTeacherRosterEntry(
+  studentId: string,
+  ownerId: string,
+  raw: Record<string, unknown>
+): TeacherRosterEntry {
+  const entry = stripTimestamps<TeacherRosterEntry>(raw);
+  return {
+    ...entry,
+    studentId: entry.studentId || studentId,
+    ownerId: entry.ownerId || ownerId,
+    fatherName: typeof entry.fatherName === 'string' ? entry.fatherName : '',
+    motherName: typeof entry.motherName === 'string' ? entry.motherName : '',
+    contactNumber: typeof entry.contactNumber === 'string' ? entry.contactNumber : '',
+  };
+}
+
 function scheduleToConfig(ownerId: string, schedule: TeacherScheduleDoc | null): AttendanceConfig {
   const base = createDefaultAttendanceConfig(ownerId);
   if (!schedule) return base;
@@ -210,8 +226,26 @@ export function createFirestoreAttendanceAdapter(
           async getTokenRecord(token) {
             const ref = doc(db, 'attendanceTokens', token);
             const snap = await fsTx.get(ref);
-            if (!snap.exists()) return null;
-            return stripTimestamps<AttendanceTokenRecord>(snap.data() as Record<string, unknown>);
+            if (snap.exists()) {
+              const record = stripTimestamps<AttendanceTokenRecord>(snap.data() as Record<string, unknown>);
+              return {
+                ...record,
+                token: record.token || token,
+                status: record.status === 'revoked' ? 'revoked' : 'active',
+              };
+            }
+            // Printed cards encode the student token even if the lookup index was never written.
+            const fallback = ctx.students.find((student) => student.attendanceToken === token);
+            if (!fallback) return null;
+            return {
+              token,
+              version: ATTENDANCE_QR_VERSION,
+              payload: `ANIVEX:ATTENDANCE:1:${token}`,
+              ownerId: ctx.ownerId,
+              studentId: fallback.id,
+              status: fallback.cardStatus && fallback.cardStatus !== 'active' ? 'revoked' : 'active',
+              assignedAt: fallback.attendanceTokenAssignedAt || '',
+            };
           },
           async getStudent(ownerId, studentId) {
             const ref = doc(db, 'users', ownerId, 'students', studentId);
@@ -1939,7 +1973,7 @@ export async function lookupTeacherDirectoryCloud(
 /**
  * Publishes minimal non-PII teacher projections for the owner's school:
  * - /users/{ownerId}/teacherSchedule/default
- * - /users/{ownerId}/teacherRoster/{studentId} (ZERO phone, address, DOB, parents)
+ * - /users/{ownerId}/teacherRoster/{studentId} (class-teacher contact fields; ZERO address, DOB, tokens)
  * - /teacherQrTokens/{existingOpaqueToken} (mirrors existing tokens — ZERO rotation or writes to /attendanceTokens)
  * Chunks safely at <= 350 ops per writeBatch.
  */
@@ -2023,7 +2057,14 @@ async function syncTeacherProjectionsNow(params: TeacherProjectionSync): Promise
     ops.push((batch) => {
       if (existingRoster) {
         const { studentId: _sid, ownerId: _oid, ...mutable } = rosterEntry;
-        if (Object.entries(mutable).some(([key,value]) => existingRoster.data()[key] !== value)) batch.update(rosterRef, { ...mutable, updatedAt: serverTimestamp() });
+        const existingData = existingRoster.data();
+        const missingTeacherContact =
+          typeof existingData.fatherName !== 'string' ||
+          typeof existingData.motherName !== 'string' ||
+          typeof existingData.contactNumber !== 'string';
+        if (missingTeacherContact || Object.entries(mutable).some(([key,value]) => existingData[key] !== value)) {
+          batch.update(rosterRef, { ...mutable, updatedAt: serverTimestamp() });
+        }
       } else {
         batch.set(rosterRef, {
           ...rosterEntry,
@@ -2267,7 +2308,7 @@ export function subscribeTeacherWorkspace(
             (rs) => {
               rosterBySlug.set(
                 slug,
-                rs.docs.map((d) => stripTimestamps<TeacherRosterEntry>(d.data() as Record<string, unknown>))
+                rs.docs.map((d) => normalizeTeacherRosterEntry(d.id, schoolOwnerId, d.data() as Record<string, unknown>))
               );
               emitCombined();
             },

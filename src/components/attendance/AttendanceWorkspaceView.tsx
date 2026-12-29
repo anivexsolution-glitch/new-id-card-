@@ -1,13 +1,5 @@
 import React, { useMemo } from 'react';
-import {
-  CalendarCheck,
-  FileBarChart2,
-  LayoutDashboard,
-  QrCode,
-  Settings,
-  UserCheck,
-  Users,
-} from 'lucide-react';
+import { CalendarCheck } from 'lucide-react';
 import type { Student } from '../../types';
 import type {
   AttendanceAuditLog,
@@ -144,22 +136,6 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
     return { present, late, absent, leave, notMarked };
   }, [records, students.length, todayKey]);
 
-  const tabs: { id: AttendanceSection; label: string; icon: React.ElementType }[] = isAdmin
-    ? [
-        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-        { id: 'scanner', label: 'QR Scanner', icon: QrCode },
-        { id: 'roster', label: 'Class Register', icon: Users },
-        { id: 'teachers', label: 'Teachers & Classes', icon: UserCheck },
-        { id: 'reports', label: 'Reports & CSV', icon: FileBarChart2 },
-        { id: 'settings', label: 'Settings', icon: Settings },
-      ]
-    : [
-        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-        { id: 'scanner', label: 'QR Scanner', icon: QrCode },
-        { id: 'roster', label: 'Class Register', icon: Users },
-        { id: 'reports', label: 'Reports & CSV', icon: FileBarChart2 },
-      ];
-
   // Defense-in-depth: never render admin-only sections for teachers even if state stale
   const effectiveSection: AttendanceSection =
     !isAdmin && (activeSection === 'teachers' || activeSection === 'settings')
@@ -256,33 +232,6 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
         </div>
       </div>
 
-      {/* Section Tabs */}
-      <nav
-        aria-label="Attendance Module Tabs"
-        className="attendance-module-tabs no-print grid grid-cols-2 sm:grid-cols-3 items-stretch gap-2 xl:flex xl:flex-wrap"
-      >
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = effectiveSection === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onSelectSection(tab.id)}
-              aria-current={active ? 'page' : undefined}
-              className={`inline-flex items-center justify-center xl:justify-start gap-2 min-h-11 px-2.5 py-2 text-sm font-semibold rounded-lg transition-colors text-center min-w-0 ${
-                active
-                  ? 'bg-[#24364B] text-white'
-                  : 'bg-white border border-[#E3E7EB] text-[#536477] hover:bg-[#F5F6F7] hover:text-[#202B38]'
-              }`}
-            >
-              <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
       {/* Active Section */}
       {effectiveSection === 'overview' && (
         <AttendanceOverviewPanel
@@ -294,10 +243,6 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
           assignments={classAssignments}
           schoolName={schoolName}
           isTeacherPortal={isTeacherPortal}
-          onNavigateSection={(sec) => {
-            if (!isAdmin && (sec === 'teachers' || sec === 'settings')) return;
-            onSelectSection(sec);
-          }}
         />
       )}
 

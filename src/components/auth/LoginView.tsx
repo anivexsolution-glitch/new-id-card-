@@ -351,7 +351,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : teacherOnly ? (
-              <svg viewBox="0 0 108 108" className="w-7 h-7" aria-hidden="true">
+              <svg viewBox="0 0 108 108" className="teacher-login-logo" aria-hidden="true">
+                <path fill="#166A58" d="M16 0h76q16 0 16 16v76q0 16-16 16H16Q0 108 0 92V16Q0 0 16 0z" />
                 <path
                   d="M33 33h42q4 0 4 4v40q0 4-4 4H33q-4 0-4-4V37q0-4 4-4zm8-7v14m26-14v14M30 47h48M41 62l9 8 18-17"
                   fill="none"

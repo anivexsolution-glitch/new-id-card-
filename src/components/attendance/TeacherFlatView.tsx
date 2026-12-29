@@ -1,5 +1,5 @@
 import { TEACHER_ANDROID } from '../../teacherAndroid';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, ChevronRight, FileBarChart2, Lock, Search, Users, X } from 'lucide-react';
 import type { Student } from '../../types';
 import type { AttendanceConfig, AttendanceRecord, AttendanceDisplayStatus } from '../../types/attendance';
@@ -40,6 +40,57 @@ function attended(status: AttendanceDisplayStatus): boolean {
   return status === 'present' || status === 'late';
 }
 
+const FONT_SCALE_KEY = 'scholarcard-teacher-font-scale';
+const FONT_SCALE_MIN = 0.85;
+const FONT_SCALE_MAX = 1.3;
+const FONT_SCALE_STEP = 0.075;
+
+function clampFontScale(value: number): number {
+  return Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Math.round(value * 1000) / 1000));
+}
+
+function readStoredFontScale(): number {
+  try {
+    const raw = localStorage.getItem(FONT_SCALE_KEY);
+    const parsed = raw == null ? 1 : Number(raw);
+    return Number.isFinite(parsed) ? clampFontScale(parsed) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function persistFontScale(scale: number) {
+  try {
+    localStorage.setItem(FONT_SCALE_KEY, String(scale));
+  } catch {
+    // Persistence is best-effort in private WebView storage.
+  }
+}
+
+function HeaderActions({
+  initials,
+  fontScale,
+  onToggleAccount,
+  onDecreaseText,
+  onIncreaseText,
+}: {
+  initials: string;
+  fontScale: number;
+  onToggleAccount: () => void;
+  onDecreaseText: () => void;
+  onIncreaseText: () => void;
+}) {
+  return (
+    <div className="teacher-flat-header-actions">
+      <div className="teacher-flat-textsize" role="group" aria-label="Text size">
+        <button type="button" aria-label="Decrease text size" disabled={fontScale <= FONT_SCALE_MIN} onClick={onDecreaseText}>A-</button>
+        <button type="button" aria-label="Increase text size" disabled={fontScale >= FONT_SCALE_MAX} onClick={onIncreaseText}>A+</button>
+      </div>
+      <button type="button" className="teacher-flat-avatar" aria-label="User Profile Menu" onClick={onToggleAccount}>{initials}</button>
+    </div>
+  );
+}
+
 function makeRows(students: Student[], records: AttendanceRecord[], date: string): TeacherRow[] {
   const byStudent = new Map(records.filter(r => r.dateKey === date).map(r => [r.studentId, r]));
   return students.map<TeacherRow>(student => {
@@ -58,13 +109,13 @@ function ProgressRing({ value, total }: { value: number; total: number }) {
   return (
     <div className="teacher-flat-ring" role="progressbar" aria-label="Students scanned" aria-valuemin={0} aria-valuemax={Math.max(total, 1)} aria-valuenow={value}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#E5E5EA" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgba(148,163,184,0.35)" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#1C1C1E"
+          stroke="#007AFF"
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${circumference} ${circumference}`}
@@ -177,6 +228,7 @@ export function TeacherFlatView({
   const [showFilters, setShowFilters] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [showAccount, setShowAccount] = useState(false);
+  const [fontScale, setFontScale] = useState(readStoredFontScale);
   const classLabel = assignedClasses.map(className).join(', ') || 'No assigned class';
   const currentRows = useMemo(() => makeRows(students, records, today), [students, records, today]);
   const historyRows = useMemo(() => makeRows(students, records, date).filter(({student}) =>
@@ -198,6 +250,29 @@ export function TeacherFlatView({
   const scannerOpen = activeSection === 'scanner';
   const initials = initialsFrom(userName);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('teacher-text-scale');
+    root.style.setProperty('--teacher-font-scale', String(fontScale));
+    persistFontScale(fontScale);
+    return () => {
+      root.classList.remove('teacher-text-scale');
+      root.style.removeProperty('--teacher-font-scale');
+    };
+  }, [fontScale]);
+
+  const decreaseText = () => setFontScale((current) => clampFontScale(current - FONT_SCALE_STEP));
+  const increaseText = () => setFontScale((current) => clampFontScale(current + FONT_SCALE_STEP));
+  const headerActions = (
+    <HeaderActions
+      initials={initials}
+      fontScale={fontScale}
+      onToggleAccount={() => setShowAccount(v => !v)}
+      onDecreaseText={decreaseText}
+      onIncreaseText={increaseText}
+    />
+  );
+
   return (
     <div className={'teacher-flat-shell attendance-workspace' + (scannerOpen ? ' teacher-flat-shell-scanner' : '')}>
       <div className="teacher-flat-content">
@@ -208,7 +283,7 @@ export function TeacherFlatView({
                 <h1 aria-label="Attendance Overview">Attendance</h1>
                 <p>{dateText}</p>
               </div>
-              <button type="button" className="teacher-flat-avatar" aria-label="User Profile Menu" onClick={() => setShowAccount(v => !v)}>{initials}</button>
+              {headerActions}
             </header>
             <section className="teacher-flat-hero">
               <div className="teacher-flat-hero-top">
@@ -242,7 +317,7 @@ export function TeacherFlatView({
                 <h1 aria-label="Class / Section Register">Students</h1>
                 <p>{classLabel} · {students.length} {students.length === 1 ? 'student' : 'students'}{date !== today ? ' · ' + date : ''}</p>
               </div>
-              <button type="button" className="teacher-flat-avatar" aria-label="User Profile Menu" onClick={() => setShowAccount(v => !v)}>{initials}</button>
+              {headerActions}
             </header>
             <div className="teacher-flat-search">
               <Search size={18} aria-hidden="true"/>
@@ -273,7 +348,7 @@ export function TeacherFlatView({
                   <h1 aria-label="Attendance Reports">Reports</h1>
                   <p>{classLabel} · {schoolName}</p>
                 </div>
-                <button type="button" className="teacher-flat-avatar" aria-label="User Profile Menu" onClick={() => setShowAccount(v => !v)}>{initials}</button>
+                {headerActions}
               </header>
             )}
             {children}

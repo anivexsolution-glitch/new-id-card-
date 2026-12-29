@@ -78,14 +78,14 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-        getWindow().setStatusBarColor(Color.parseColor("#F2F2F7"));
-        getWindow().setNavigationBarColor(Color.parseColor("#F2F2F7"));
+        getWindow().setStatusBarColor(Color.parseColor("#EEF3FA"));
+        getWindow().setNavigationBarColor(Color.parseColor("#EEF3FA"));
         WindowInsetsControllerCompat barsController = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         barsController.setAppearanceLightStatusBars(true);
         barsController.setAppearanceLightNavigationBars(true);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#F2F2F7"));
+        webView.setBackgroundColor(Color.parseColor("#EEF3FA"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         installGoogleSignInBridge();
 
@@ -158,7 +158,7 @@ public final class MainActivity extends Activity {
         webView.setDownloadListener((url, userAgent, disposition, mimetype, length) ->
             Toast.makeText(this, "Downloads are disabled for teacher privacy.", Toast.LENGTH_SHORT).show());
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#F2F2F7"));
+        root.setBackgroundColor(Color.parseColor("#EEF3FA"));
         root.setFitsSystemWindows(true);
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {

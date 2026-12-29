@@ -350,8 +350,20 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 className="w-full h-full object-contain bg-white p-1"
                 referrerPolicy="no-referrer"
               />
+            ) : teacherOnly ? (
+              <svg viewBox="0 0 108 108" className="teacher-login-logo" aria-hidden="true">
+                <path fill="#166A58" d="M16 0h76q16 0 16 16v76q0 16-16 16H16Q0 108 0 92V16Q0 0 16 0z" />
+                <path
+                  d="M33 33h42q4 0 4 4v40q0 4-4 4H33q-4 0-4-4V37q0-4 4-4zm8-7v14m26-14v14M30 47h48M41 62l9 8 18-17"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             ) : (
-              <CreditCard className={`w-6 h-6 ${teacherOnly ? 'text-white' : 'text-[#E5C192]'}`} />
+              <CreditCard className="w-6 h-6 text-[#E5C192]" />
             )}
           </div>
           <div className="min-w-0">
@@ -366,7 +378,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         {/* Pending Email Verification Gate */}
         {pendingVerificationUser ? (
-          <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
+          <div className={teacherOnly ? 'teacher-login-card' : 'bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm'}>
             <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-[#E3E7EB]">
               <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50]">
                 Verification Pending

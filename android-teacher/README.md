@@ -2,7 +2,7 @@
 
 A separate native Android application for the existing ScholarCard Pro tenant
 and approved teacher portal. Package: `com.anivex.scholarcard.teacher`.
-Android 8.0 (API 26) minimum, target API 36, version 1.0.3.
+Android 8.0 (API 26) minimum, target API 36, version 1.0.7.
 
 ## Authentication and data
 
@@ -35,7 +35,7 @@ configuration, packages only its relevant code/styles in an HTTPS local
 asset origin, builds the Activity with AndroidX Credential Manager and
 WebKit, aligns the APK, and signs it using the dedicated local project
 signing identity. Output:
-`android-teacher/out/ScholarCard-Teacher-1.0.3.apk`.
+`android-teacher/out/ScholarCard-Teacher-1.0.7.apk`.
 
 For Google login to work on a device, register this package in the Firebase
 Android app settings and add the APK signing certificate SHA-1 to that app.

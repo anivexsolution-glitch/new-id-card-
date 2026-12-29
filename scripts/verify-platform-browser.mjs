@@ -19,7 +19,7 @@ let browser;let checks=0;
 // No webcam, production student data, or external network is involved.
 const fakeCamDir=mkdtempSync(join(tmpdir(),'scholarcard-qr-'));
 const fakeCamFile=join(fakeCamDir,'valid-demo.y4m');
-const testToken='Q'.repeat(43);const qr=QRCode.create('ANIVEX:ATTENDANCE:1:'+testToken);const width=640,height=480;
+const testToken='Q'.repeat(43);const forgotToken='R'.repeat(43);const qr=QRCode.create('ANIVEX:ATTENDANCE:1:'+testToken);const width=640,height=480;
 const luminance=Buffer.alloc(width*height,235);const chroma=Buffer.alloc(width*height/2,128);
 const size=qr.modules.size, scale=10, left=Math.floor((width-size*scale)/2), top=Math.floor((height-size*scale)/2);
 for(let row=0;row<size;row++)for(let col=0;col<size;col++)if(qr.modules.get(row,col))for(let y=0;y<scale;y++)luminance.fill(16,(top+row*scale+y)*width+left+col*scale,(top+row*scale+y)*width+left+(col+1)*scale);
@@ -78,7 +78,7 @@ try {
  const t=await newPage({width:1280,height:850});await signIn(t,teacher,true);await t.locator('#teacher-join-school-code').fill('QA-101');await t.locator('#teacher-join-fullname').fill('Synthetic Teacher');await t.locator('#teacher-join-subject').fill('Math');await t.getByRole('button',{name:'Request to Join School'}).click();await wait(t.getByRole('button',{name:'Refresh Status'}));let member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();assert.equal(member.status,'pending');assert.equal((await db.doc('users/qa_school_b/teacherMemberships/qa_teacher').get()).exists,false);check('Teacher joins correct school and remains pending');
  // Synthetic class fixture, not sourced from any actual student record.
  const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',contactNumber:'9876543210',attendanceToken:testToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
- await db.doc('users/qa_school_a/students/qa_student_2').set({id:'qa_student_2',ownerId:'qa_school_a',name:'Forgot Card Student',classGrade:'8-A',rollNo:'02',cardStatus:'active',contactNumber:'9123456780',createdAt:now,updatedAt:now});
+ await db.doc('users/qa_school_a/students/qa_student_2').set({id:'qa_student_2',ownerId:'qa_school_a',name:'Forgot Card Student',classGrade:'8-A',rollNo:'02',cardStatus:'active',contactNumber:'9123456780',attendanceToken:forgotToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
  await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByRole('heading',{name:'Attendance Overview',exact:true}));assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
  // Roster must already exist without requiring the administrator to click Sync Teacher Roster.
  const projection=(await db.doc('users/qa_school_a/teacherRoster/qa_student').get()).data();
@@ -129,7 +129,7 @@ try {
  await t.getByRole('button',{name:'Forgot ID Card',exact:true}).click();
  await wait(t.getByRole('heading',{name:'Forgot ID Card',exact:true}));
  await t.getByLabel('Search unmarked students').fill('Forgot');
- await t.getByRole('button',{name:/Forgot Card Student/}).click();
+ await t.locator('.teacher-flat-forgot-pick').filter({hasText:'Forgot Card Student'}).click();
  await t.getByRole('button',{name:'Mark Present (Forgot ID Card)',exact:true}).click();
  let forgotRecord;
  for(let n=0;n<40;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();forgotRecord=records.docs.find(x=>x.data().studentId==='qa_student_2'&&x.data().source==='forgot_id');if(forgotRecord)break;await new Promise(r=>setTimeout(r,300));}

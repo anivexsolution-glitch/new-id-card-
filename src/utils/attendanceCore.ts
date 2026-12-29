@@ -505,7 +505,7 @@ export function toStudentScanSummary(student: Student): StudentScanSummary {
   };
 }
 
-function makeAuditId(prefix: string, dateKey: string, studentId: string): string {
+export function makeAuditId(prefix: string, dateKey: string, studentId: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return sanitizeAttDocId(
     `aud_${prefix}_${dateKey.replace(/-/g, '')}_${studentId.slice(0, 24)}_${Date.now().toString(36)}_${rand}`,
@@ -535,7 +535,7 @@ export interface AttendanceEngineAdapter {
   runAtomic<T>(fn: (tx: AttendanceTransactionContext) => Promise<T>): Promise<T>;
 }
 
-function computeSessionCounts(
+export function computeSessionCounts(
   records: ReadonlyArray<AttendanceRecord>,
   totalStudents: number
 ): Pick<AttendanceSession, 'presentCount' | 'lateCount' | 'absentCount' | 'leaveCount' | 'totalStudents'> {

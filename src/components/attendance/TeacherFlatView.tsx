@@ -92,25 +92,24 @@ function FlatRoster({
   onSelectStudent: (student: Student) => void;
 }) {
   return (
-    <table className="teacher-flat-roster">
-      <thead><tr><th scope="col">Roll</th><th scope="col">Student</th><th scope="col">{dateLabel}</th></tr></thead>
-      <tbody>
-        {rows.length === 0 ? <tr><td colSpan={3} className="teacher-flat-empty">{emptyText}</td></tr> : rows.map(({ student, record, status }) => (
-          <tr key={student.id}>
-            <td>{student.rollNo || '-'}</td>
-            <td>
-              <button type="button" className="teacher-flat-student-btn" onClick={() => onSelectStudent(student)}>
-                <strong>{student.name}</strong>
-                {multipleClasses && <small>{className(parseClassSection(student.classGrade).classKey)}</small>}
-              </button>
-            </td>
-            <td><div className={'teacher-flat-status teacher-flat-status-' + status}><i aria-hidden="true" /><span>{labels[status]}</span></div>
-              {record?.markedTimeLocal && <small className="teacher-flat-time">{record.markedTimeLocal}</small>}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul className="teacher-flat-cards" aria-label="Class register">
+      {rows.length === 0 ? <li className="teacher-flat-empty">{emptyText}</li> : rows.map(({ student, record, status }) => (
+        <li key={student.id}>
+          <button type="button" className="teacher-flat-card" onClick={() => onSelectStudent(student)}>
+            <span className="teacher-flat-card-roll">{student.rollNo || '—'}</span>
+            <span className="teacher-flat-card-body">
+              <strong>{student.name}</strong>
+              <small>{multipleClasses ? className(parseClassSection(student.classGrade).classKey) : dateLabel}</small>
+            </span>
+            <span className={'teacher-flat-status teacher-flat-status-' + status}>
+              <i aria-hidden="true" />
+              <span>{labels[status]}</span>
+              {record?.markedTimeLocal ? <small className="teacher-flat-time">{record.markedTimeLocal}</small> : null}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

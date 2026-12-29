@@ -142,6 +142,10 @@ import {
   buildAttendanceQrMarkedEvent,
   emitAttendanceQrMarked,
 } from './utils/attendanceMarkedHook';
+import {
+  isFastScanPrepared,
+  prepareFastQrAttendanceScan,
+} from './utils/attendanceScanFast';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
 const ADMIN_DRAFT_KEY = 'scp_pending_admin_draft';
@@ -277,10 +281,14 @@ export default function App() {
 
   const studentsRef = useRef<Student[]>([]);
   const attendanceRecordsRef = useRef<AttendanceRecord[]>([]);
+  const attendanceSessionsRef = useRef<AttendanceSession[]>([]);
+  const attendanceConfigRef = useRef(attendanceConfig);
   const teacherRosterRef = useRef<TeacherRosterEntry[]>([]);
   const teacherScheduleRef = useRef<TeacherScheduleDoc | null>(null);
   studentsRef.current = students;
   attendanceRecordsRef.current = attendanceRecords;
+  attendanceSessionsRef.current = attendanceSessions;
+  attendanceConfigRef.current = attendanceConfig;
   teacherRosterRef.current = teacherRoster;
   teacherScheduleRef.current = teacherSchedule;
 
@@ -1463,46 +1471,126 @@ export default function App() {
     if (!uid) {
       return { ok: false, code: 'UNAUTHENTICATED', message: 'Please sign in first.' };
     }
-    if (isTeacherPortal) {
-      const engine = createFirestoreTeacherAttendanceEngine(
-        teacherSchoolOwnerId,
-        teacherSchoolName,
-        () => ({
-          roster: teacherRosterRef.current,
-          records: attendanceRecordsRef.current,
-          schedule: teacherScheduleRef.current,
+    const applyOptimisticRecord = (record: AttendanceRecord) => {
+      setAttendanceRecords((prev) => {
+        const next = [record, ...prev.filter((row) => row.id !== record.id)];
+        attendanceRecordsRef.current = next;
+        return next;
+      });
+    };
+    const rollbackOptimisticRecord = (recordId: string) => {
+      setAttendanceRecords((prev) => {
+        const next = prev.filter((row) => row.id !== recordId);
+        attendanceRecordsRef.current = next;
+        return next;
+      });
+    };
+
+    const finishMarkedScan = (
+      ownerIdForHook: string,
+      result: Extract<AttendanceScanResult, { ok: true }>,
+      studentHint?: Pick<Student, 'name' | 'classGrade' | 'contactNumber'> | null
+    ) => {
+      void emitAttendanceQrMarked(
+        buildAttendanceQrMarkedEvent({
+          ownerId: ownerIdForHook,
+          result,
+          student: studentHint || null,
         })
       );
-      const result = await engine.scanQr({
+    };
+
+    if (isTeacherPortal) {
+      const prepared = await prepareFastQrAttendanceScan({
         ownerId: teacherSchoolOwnerId,
         operator: currentOperatorContext,
         rawPayload: params.rawPayload,
         source: params.source,
         dateKey: params.dateKey,
         allowHolidayOverride: params.allowHolidayOverride,
-        overrideSchoolName: teacherSchoolName,
+        schoolName: teacherSchoolName,
+        config: teacherReadOnlyConfig,
+        students: teacherProjectedStudents,
+        records: attendanceRecordsRef.current,
+        sessions: attendanceSessionsRef.current,
+        teacherMode: true,
+        teacherRoster: teacherRosterRef.current,
+        teacherSchedule: teacherScheduleRef.current,
       });
-      if (result.ok) {
-        const matchedStudent = teacherProjectedStudents.find((student) => student.id === result.student.id);
-        const matchedRoster = teacherRosterRef.current.find((row) => row.studentId === result.student.id);
-        void emitAttendanceQrMarked(
-          buildAttendanceQrMarkedEvent({
+      if (!isFastScanPrepared(prepared)) {
+        if (!prepared.ok && (prepared.code === 'TOKEN_NOT_FOUND' || prepared.code === 'STORAGE_ERROR')) {
+          const engine = createFirestoreTeacherAttendanceEngine(
+            teacherSchoolOwnerId,
+            teacherSchoolName,
+            () => ({
+              roster: teacherRosterRef.current,
+              records: attendanceRecordsRef.current,
+              schedule: teacherScheduleRef.current,
+            })
+          );
+          return engine.scanQr({
             ownerId: teacherSchoolOwnerId,
-            result,
-            student: matchedStudent || (matchedRoster
-              ? {
-                  name: matchedRoster.name,
-                  classGrade: matchedRoster.classKey,
-                  contactNumber: matchedRoster.contactNumber,
-                }
-              : null),
-          })
-        );
-        triggerToast(
-          `${result.student.name} marked ${result.status.toUpperCase()} (${result.record.markedTimeLocal}).`
-        );
+            operator: currentOperatorContext,
+            rawPayload: params.rawPayload,
+            source: params.source,
+            dateKey: params.dateKey,
+            allowHolidayOverride: params.allowHolidayOverride,
+            overrideSchoolName: teacherSchoolName,
+          });
+        }
+        return prepared;
       }
-      return result;
+      applyOptimisticRecord(prepared.result.record);
+      const matchedRoster = teacherRosterRef.current.find((row) => row.studentId === prepared.result.student.id);
+      finishMarkedScan(teacherSchoolOwnerId, prepared.result, matchedRoster
+        ? {
+            name: matchedRoster.name,
+            classGrade: matchedRoster.classKey,
+            contactNumber: matchedRoster.contactNumber,
+          }
+        : null);
+      void prepared.persist().then((persisted) => {
+        if (!persisted.ok && persisted.code !== 'DUPLICATE_SCAN') {
+          rollbackOptimisticRecord(prepared.result.record.id);
+          triggerToast(persisted.message, 'error');
+        }
+      });
+      return prepared.result;
+    }
+
+    if (attendanceConfigRef.current.notificationPref === 'off') {
+      const prepared = await prepareFastQrAttendanceScan({
+        ownerId: uid,
+        operator: currentOperatorContext,
+        rawPayload: params.rawPayload,
+        source: params.source,
+        dateKey: params.dateKey,
+        allowHolidayOverride: params.allowHolidayOverride,
+        schoolName: schoolSettings.schoolName,
+        config: attendanceConfigRef.current,
+        students: studentsRef.current,
+        records: attendanceRecordsRef.current,
+        sessions: attendanceSessionsRef.current,
+        teacherMode: false,
+      });
+      if (isFastScanPrepared(prepared)) {
+        applyOptimisticRecord(prepared.result.record);
+        const matched = studentsRef.current.find((student) => student.id === prepared.result.student.id);
+        finishMarkedScan(uid, prepared.result, matched || null);
+        void prepared.persist().then((persisted) => {
+          if (!persisted.ok && persisted.code !== 'DUPLICATE_SCAN') {
+            rollbackOptimisticRecord(prepared.result.record.id);
+            triggerToast(persisted.message, 'error');
+          }
+        });
+        return prepared.result;
+      }
+      if (!prepared.ok && prepared.code !== 'TOKEN_NOT_FOUND') {
+        return prepared;
+      }
+      if (prepared.ok) {
+        return prepared;
+      }
     }
 
     const engine = createFirestoreAttendanceEngine(
@@ -1513,11 +1601,6 @@ export default function App() {
       }),
       schoolSettings.schoolName
     );
-    try {
-      await repairAttendanceTokenIndexesCloud(uid, studentsRef.current);
-    } catch (err) {
-      console.warn('Attendance token index repair before scan warning:', err);
-    }
     const result = await engine.scanQr({
       ownerId: uid,
       operator: currentOperatorContext,
@@ -1529,13 +1612,7 @@ export default function App() {
     });
     if (result.ok) {
       const matched = studentsRef.current.find((student) => student.id === result.student.id);
-      void emitAttendanceQrMarked(
-        buildAttendanceQrMarkedEvent({
-          ownerId: uid,
-          result,
-          student: matched || null,
-        })
-      );
+      finishMarkedScan(uid, result, matched || null);
       triggerToast(
         `${result.student.name} marked ${result.status.toUpperCase()} (${result.record.markedTimeLocal}).`
       );

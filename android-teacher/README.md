@@ -2,7 +2,7 @@
 
 A separate native Android application for the existing ScholarCard Pro tenant
 and approved teacher portal. Package: `com.anivex.scholarcard.teacher`.
-Android 8.0 (API 26) minimum, target API 36, version 1.0.1.
+Android 8.0 (API 26) minimum, target API 36, version 1.0.2.
 
 ## Authentication and data
 
@@ -35,7 +35,7 @@ configuration, packages only its relevant code/styles in an HTTPS local
 asset origin, builds the Activity with AndroidX Credential Manager and
 WebKit, aligns the APK, and signs it using the dedicated local project
 signing identity. Output:
-`android-teacher/out/ScholarCard-Teacher-1.0.1.apk`.
+`android-teacher/out/ScholarCard-Teacher-1.0.2.apk`.
 
 For Google login to work on a device, register this package in the Firebase
 Android app settings and add the APK signing certificate SHA-1 to that app.
@@ -66,8 +66,10 @@ No production write or deployment is involved.
 
 Native permissions are limited to INTERNET and CAMERA. External webpages
 are not loaded into the internal WebView; TLS failures are canceled; mixed
-content, file/content access, microphone, downloads, screenshots and
-backups are disabled. Camera streams are released on navigation/pause.
+content, file/content access, microphone, downloads and backups are
+disabled. Screenshots are allowed. Camera streams are released on
+navigation/pause. The activity lays out below the system status bar on
+every supported Android version, including Android 15/16 edge-to-edge.
 
 Real Android hardware installation, permission prompts and camera sensor
 handling need a device test. The development machine had no connected

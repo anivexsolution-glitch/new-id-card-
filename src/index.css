@@ -134,6 +134,40 @@
     max-width: none !important;
     overflow: visible !important;
   }
+
+  body.print-attendance-report .attendance-report-print,
+  body.print-attendance-report .attendance-report-print table {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  body.print-attendance-report .attendance-report-print table {
+    table-layout: auto !important;
+    border-collapse: collapse !important;
+    font-size: 10.5px !important;
+  }
+
+  body.print-attendance-report .attendance-report-print th,
+  body.print-attendance-report .attendance-report-print td {
+    padding: 4px 6px !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    word-break: normal !important;
+  }
+
+  body.print-attendance-report .attendance-report-print thead {
+    display: table-header-group !important;
+  }
+
+  body.print-attendance-report .attendance-report-print tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.print-attendance-report .overflow-x-auto {
+    overflow: visible !important;
+  }
 }
 
 /* Custom scrollbars for dense administrative tables */
@@ -162,6 +196,11 @@
     padding-top: env(safe-area-inset-top);
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
+  }
+  html.teacher-android .workspace-shell {
+    padding-top: 0;
+    padding-left: 0;
+    padding-right: 0;
   }
   .workspace-shell .print-main {
     min-height: 0;

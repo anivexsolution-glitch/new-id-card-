@@ -1217,6 +1217,15 @@ export async function assignMissingAttendanceTokensCloud(
   }
 }
 
+export async function ensureAttendanceTokenIndexForStudent(
+  uid: string,
+  studentId: string,
+  token: string,
+  assignedAt: string
+): Promise<void> {
+  await ensureAttendanceTokenIndexDoc(uid, studentId, token, assignedAt);
+}
+
 async function ensureAttendanceTokenIndexDoc(
   uid: string,
   studentId: string,
@@ -1245,19 +1254,26 @@ export async function repairAttendanceTokenIndexesCloud(
   const path = `attendanceTokens`;
   let repairedCount = 0;
   try {
-    for (const student of students) {
-      if (!isValidAttendanceToken(student.attendanceToken)) continue;
-      const safeId = sanitizeDocId(student.id, 'std');
-      const tokenRef = doc(db, 'attendanceTokens', student.attendanceToken);
-      const snap = await getDoc(tokenRef);
-      if (snap.exists()) continue;
-      await ensureAttendanceTokenIndexDoc(
-        uid,
-        safeId,
-        student.attendanceToken,
-        student.attendanceTokenAssignedAt || new Date().toISOString()
+    const candidates = students.filter((student) => isValidAttendanceToken(student.attendanceToken));
+    const CHUNK = 20;
+    for (let i = 0; i < candidates.length; i += CHUNK) {
+      const slice = candidates.slice(i, i + CHUNK);
+      const snaps = await Promise.all(
+        slice.map((student) => getDoc(doc(db, 'attendanceTokens', student.attendanceToken as string)))
       );
-      repairedCount += 1;
+      await Promise.all(
+        slice.map(async (student, index) => {
+          if (snaps[index].exists()) return;
+          const safeId = sanitizeDocId(student.id, 'std');
+          await ensureAttendanceTokenIndexDoc(
+            uid,
+            safeId,
+            student.attendanceToken as string,
+            student.attendanceTokenAssignedAt || new Date().toISOString()
+          );
+          repairedCount += 1;
+        })
+      );
     }
     return { repairedCount };
   } catch (error) {

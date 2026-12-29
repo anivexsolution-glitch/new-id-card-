@@ -169,8 +169,22 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   };
 
   const handlePrint = () => {
+    document.body.classList.add('print-attendance-report');
+    const existing = document.querySelector('style[data-attendance-print-page]');
+    existing?.remove();
+    const pageStyle = document.createElement('style');
+    pageStyle.setAttribute('data-attendance-print-page', '1');
+    pageStyle.textContent = '@media print { @page { size: A4 landscape; margin: 8mm; } }';
+    document.head.appendChild(pageStyle);
+    const cleanup = () => {
+      document.body.classList.remove('print-attendance-report');
+      pageStyle.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
     window.focus();
     window.print();
+    window.setTimeout(cleanup, 1500);
   };
 
   const isMonthly = reportTab === 'monthly_student' || reportTab === 'monthly_class';
@@ -275,7 +289,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
       </div>
 
       {/* Printable Report Surface */}
-      <div className="attendance-report-print bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
+      <div className="attendance-report-print attendance-report-landscape bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E3E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-[#202B38]">

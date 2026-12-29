@@ -32,7 +32,7 @@ try{
   await page.goto('https://appassets.androidplatform.net'+path);
   await page.getByRole('heading',{name:'Teacher Sign In',exact:true}).waitFor({timeout:30000});
   assert.equal(await page.getByRole('radio',{name:'School Admin Login'}).count(),0);
-  assert.equal(await page.getByRole('button',{name:'Google',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Google',exact:true}).count(),1);
   assert.equal(await page.locator('#pa-email').count(),0);
   assert.equal(await page.evaluate(()=>window.isSecureContext),true);
  }

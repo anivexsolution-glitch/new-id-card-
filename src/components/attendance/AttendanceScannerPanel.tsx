@@ -36,7 +36,45 @@ interface AttendanceScannerPanelProps {
   }) => Promise<AttendanceScanResult>;
 }
 
-const SCAN_DEBOUNCE_MS = 2500;
+const SCAN_DEBOUNCE_MS = 900;
+const DECODE_MAX_WIDTH = 640;
+
+type BarcodeDetectorLike = {
+  detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+};
+
+function createQrDetector(): BarcodeDetectorLike | null {
+  const Ctor = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike }).BarcodeDetector;
+  if (!Ctor) return null;
+  try {
+    return new Ctor({ formats: ['qr_code'] });
+  } catch {
+    return null;
+  }
+}
+
+function playScanTone(ok: boolean) {
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = ok ? 880 : 220;
+    gain.gain.value = 0.05;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.09);
+    osc.onended = () => void ctx.close();
+  } catch {
+    // Audio feedback is optional.
+  }
+  try {
+    navigator.vibrate?.(ok ? 35 : [40, 40, 40]);
+  } catch {
+    // Haptics are optional.
+  }
+}
 
 export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   students,
@@ -64,7 +102,10 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   const cameraRequestVersion = useRef(0);
   const rafRef = useRef<number | null>(null);
   const lastDecodedRef = useRef<{ payload: string; at: number }>({ payload: '', at: 0 });
-  const isSubmittingRef = useRef<boolean>(false);
+  const inFlightPayloadsRef = useRef<Set<string>>(new Set());
+  const detectorRef = useRef<BarcodeDetectorLike | null>(null);
+  const decodeBusyRef = useRef(false);
+  const frameCountRef = useRef(0);
 
   // Input channels
   const [usbInput, setUsbInput] = useState<string>('');
@@ -125,10 +166,15 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
       if (cameraOnly && source !== 'qr_camera') return;
       const cleaned = rawPayload.trim();
       if (!cleaned) return;
-      if (isSubmittingRef.current) return;
+      if (inFlightPayloadsRef.current.has(cleaned)) return;
 
-      isSubmittingRef.current = true;
+      inFlightPayloadsRef.current.add(cleaned);
       setIsProcessing(true);
+      setLastResult({
+        ok: false,
+        code: 'STORAGE_ERROR',
+        message: 'QR detected. Marking attendance…',
+      });
       try {
         const result = await onScanPayload({
           rawPayload: cleaned,
@@ -137,15 +183,17 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
           allowHolidayOverride: !cameraOnly && allowHolidayOverride,
         });
         setLastResult(result);
+        playScanTone(result.ok || result.code === 'DUPLICATE_SCAN');
       } catch (err) {
         setLastResult({
           ok: false,
           code: 'STORAGE_ERROR',
           message: err instanceof Error ? err.message : 'Attendance could not be saved. Check your connection and try again.',
         });
+        playScanTone(false);
       } finally {
-        isSubmittingRef.current = false;
-        setIsProcessing(false);
+        inFlightPayloadsRef.current.delete(cleaned);
+        setIsProcessing(inFlightPayloadsRef.current.size > 0);
       }
     },
     [allowHolidayOverride, cameraOnly, onScanPayload, selectedDateKey]
@@ -160,7 +208,12 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, min: 15 },
+        },
         audio: false,
       });
       if (cameraRequestVersion.current !== version || document.hidden) { stream.getTracks().forEach(track => track.stop()); return; }
@@ -182,31 +235,61 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   useEffect(() => {
     if (!cameraActive) return;
     let cancelled = false;
+    detectorRef.current = createQrDetector();
+
+    const acceptPayload = (payload: string) => {
+      const now = Date.now();
+      const sameAsRecent =
+        payload === lastDecodedRef.current.payload &&
+        now - lastDecodedRef.current.at < SCAN_DEBOUNCE_MS;
+      if (!sameAsRecent && !inFlightPayloadsRef.current.has(payload)) {
+        lastDecodedRef.current = { payload, at: now };
+        void submitScan(payload, 'qr_camera');
+      }
+    };
+
+    const decodeWithJsQr = (video: HTMLVideoElement, canvas: HTMLCanvasElement) => {
+      const scale = Math.min(1, DECODE_MAX_WIDTH / video.videoWidth);
+      const width = Math.max(1, Math.round(video.videoWidth * scale));
+      const height = Math.max(1, Math.round(video.videoHeight * scale));
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, width, height);
+      const crop = 0.78;
+      const sx = Math.floor(width * (1 - crop) / 2);
+      const sy = Math.floor(height * (1 - crop) / 2);
+      const sw = Math.max(1, Math.floor(width * crop));
+      const sh = Math.max(1, Math.floor(height * crop));
+      const imageData = ctx.getImageData(sx, sy, sw, sh);
+      frameCountRef.current += 1;
+      const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: frameCountRef.current % 5 === 0 ? 'attemptBoth' : 'dontInvert',
+      });
+      if (decoded?.data) acceptPayload(decoded.data);
+    };
 
     const tick = () => {
       if (cancelled) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (video && canvas && video.readyState >= video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'attemptBoth',
+      if (video && canvas && video.readyState >= video.HAVE_ENOUGH_DATA && video.videoWidth > 0 && !decodeBusyRef.current) {
+        const detector = detectorRef.current;
+        if (detector) {
+          decodeBusyRef.current = true;
+          void detector.detect(video).then((codes) => {
+            const value = codes.find((code) => code.rawValue)?.rawValue;
+            if (value) acceptPayload(value);
+            else decodeWithJsQr(video, canvas);
+          }).catch(() => {
+            detectorRef.current = null;
+            decodeWithJsQr(video, canvas);
+          }).finally(() => {
+            decodeBusyRef.current = false;
           });
-          if (decoded && decoded.data) {
-            const now = Date.now();
-            const sameAsRecent =
-              decoded.data === lastDecodedRef.current.payload &&
-              now - lastDecodedRef.current.at < SCAN_DEBOUNCE_MS;
-            if (!sameAsRecent && !isSubmittingRef.current) {
-              lastDecodedRef.current = { payload: decoded.data, at: now };
-              void submitScan(decoded.data, 'qr_camera');
-            }
-          }
+        } else {
+          decodeWithJsQr(video, canvas);
         }
       }
       rafRef.current = requestAnimationFrame(tick);
@@ -367,8 +450,19 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                       className="w-full h-full object-cover"
                     />
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-[65%] max-w-52 aspect-square border-2 border-white/80 rounded-xl" />
+                      <div className="w-[68%] max-w-56 aspect-square border-2 border-white/85 rounded-2xl shadow-[0_0_0_999px_rgba(8,16,14,0.28)]" />
                     </div>
+                    {lastResult?.ok && (
+                      <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded-xl bg-[#166a58] text-white px-3 py-2.5 flex items-center gap-2 shadow-lg">
+                        <CheckCircle2 className="w-5 h-5 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{lastResult.student.name}</p>
+                          <p className="text-[11px] text-white/85">
+                            {lastResult.status === 'late' ? 'Marked late' : 'Marked present'} · {lastResult.record.markedTimeLocal}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="text-center px-6 py-8 text-white/75 space-y-2">
@@ -460,11 +554,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
               Latest Scan Verification · Operator Only
             </p>
 
-            {isProcessing ? (
-              <p className="text-xs text-[#536477] py-6 text-center">
-                Verifying school-scoped token &amp; recording transaction...
-              </p>
-            ) : !lastResult ? (
+            {!lastResult ? (
               <div className="py-6 text-center space-y-1">
                 <p className="text-sm font-semibold text-[#202B38]">Ready to scan</p>
                 <p className="text-xs text-[#75808C]">
@@ -511,6 +601,10 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
                   </div>
                 </div>
               </div>
+            ) : lastResult.message === 'QR detected. Marking attendance…' ? (
+              <p className="text-sm font-semibold text-[#25845A] py-6 text-center">
+                QR detected. Marking attendance…
+              </p>
             ) : (
               <div className="space-y-3">
                 <div className="flex items-start gap-2.5 text-[#C44949]">

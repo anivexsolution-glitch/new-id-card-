@@ -197,7 +197,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
         )}
 
-        {isTeacher ? <div className="teacher-flat-brand"><strong>ScholarCard Pro</strong><span>Teacher portal</span></div> : <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
+        {isTeacher ? <div className="teacher-flat-brand"><strong>ScholarCard Teacher</strong><span>Class attendance</span></div> : <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
           <span className="font-medium text-[#536477] whitespace-nowrap hidden lg:inline">
             {isTeacher
               ? 'SCHOLARCARD PRO'

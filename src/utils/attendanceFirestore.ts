@@ -147,6 +147,16 @@ function toCleanConfig(ownerId: string, raw: Record<string, unknown> | undefined
       typeof raw.defaultGuardianConsent === 'boolean' ? raw.defaultGuardianConsent : false,
     includeTeacherPhotos:
       typeof raw.includeTeacherPhotos === 'boolean' ? raw.includeTeacherPhotos : true,
+    whatsappEnabled: raw.whatsappEnabled === true,
+    whatsappMode:
+      raw.whatsappMode === 'present_only' || raw.whatsappMode === 'absent_only' || raw.whatsappMode === 'both'
+        ? raw.whatsappMode
+        : 'both',
+    whatsappSenderLabel: typeof raw.whatsappSenderLabel === 'string' ? raw.whatsappSenderLabel.slice(0, 80) : '',
+    whatsappTemplatePresent:
+      typeof raw.whatsappTemplatePresent === 'string' ? raw.whatsappTemplatePresent.slice(0, 80) : '',
+    whatsappTemplateAbsent:
+      typeof raw.whatsappTemplateAbsent === 'string' ? raw.whatsappTemplateAbsent.slice(0, 80) : '',
     updatedAtIso: typeof raw.updatedAtIso === 'string' ? raw.updatedAtIso : base.updatedAtIso,
   };
 }
@@ -820,6 +830,14 @@ export async function saveAttendanceConfigCloud(
     guardianConsentRequired: Boolean(config.guardianConsentRequired),
     defaultGuardianConsent: Boolean(config.defaultGuardianConsent),
     includeTeacherPhotos: config.includeTeacherPhotos !== false,
+    whatsappEnabled: Boolean(config.whatsappEnabled),
+    whatsappMode:
+      config.whatsappMode === 'present_only' || config.whatsappMode === 'absent_only' || config.whatsappMode === 'both'
+        ? config.whatsappMode
+        : 'both',
+    whatsappSenderLabel: String(config.whatsappSenderLabel || '').trim().slice(0, 80),
+    whatsappTemplatePresent: String(config.whatsappTemplatePresent || '').trim().slice(0, 80),
+    whatsappTemplateAbsent: String(config.whatsappTemplateAbsent || '').trim().slice(0, 80),
     updatedAtIso: nowIso,
   };
 

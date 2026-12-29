@@ -315,6 +315,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
           auditLogs={auditLogs}
           operatorRole={operator.role}
           ownerUid={ownerUid}
+          schoolName={schoolName}
           onSaveConfig={onSaveConfig}
           onUpsertOperator={onUpsertOperator}
           onDeleteOperator={onDeleteOperator}

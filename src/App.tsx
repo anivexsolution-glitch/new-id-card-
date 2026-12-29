@@ -141,7 +141,18 @@ import {
 import {
   buildAttendanceQrMarkedEvent,
   emitAttendanceQrMarked,
+  registerAttendanceQrMarkedHook,
 } from './utils/attendanceMarkedHook';
+import {
+  queueAttendanceWhatsApp,
+  saveWhatsAppSchoolSettingsCloud,
+  subscribeAllWhatsAppLogs,
+  subscribeAllWhatsAppSchoolSettings,
+  subscribeWhatsAppSchoolSettings,
+  whatsappSettingsFromConfig,
+} from './utils/whatsappNotifications';
+import { defaultWhatsAppSchoolSettings } from './utils/whatsappCore';
+import type { WhatsAppNotificationLog, WhatsAppSchoolSettings } from './types/whatsapp';
 import {
   isFastScanPrepared,
   prepareFastQrAttendanceScan,
@@ -253,6 +264,8 @@ export default function App() {
   const [isSuperAdminMode, setIsSuperAdminMode] = useState<'none' | 'locked' | 'verified'>('none');
   const [platformSummaries, setPlatformSummaries] = useState<SchoolSummaryDoc[]>([]);
   const [platformAuditLogs, setPlatformAuditLogs] = useState<PlatformAuditLogDoc[]>([]);
+  const [platformWhatsAppSettings, setPlatformWhatsAppSettings] = useState<WhatsAppSchoolSettings[]>([]);
+  const [platformWhatsAppLogs, setPlatformWhatsAppLogs] = useState<WhatsAppNotificationLog[]>([]);
   const [platformLoading, setPlatformLoading] = useState<boolean>(false);
   const [platformError, setPlatformError] = useState<string>('');
   const [adminSignupDraft, setAdminSignupDraft] = useState<PendingAdminSignupDraft | null>(() =>
@@ -285,6 +298,7 @@ export default function App() {
   const attendanceConfigRef = useRef(attendanceConfig);
   const teacherRosterRef = useRef<TeacherRosterEntry[]>([]);
   const teacherScheduleRef = useRef<TeacherScheduleDoc | null>(null);
+  const whatsappSettingsRef = useRef<WhatsAppSchoolSettings>(defaultWhatsAppSchoolSettings('pending'));
   studentsRef.current = students;
   attendanceRecordsRef.current = attendanceRecords;
   attendanceSessionsRef.current = attendanceSessions;
@@ -567,6 +581,8 @@ export default function App() {
       setIsSuperAdminMode('none');
       setPlatformSummaries([]);
       setPlatformAuditLogs([]);
+      setPlatformWhatsAppSettings([]);
+      setPlatformWhatsAppLogs([]);
       setPlatformError('');
     };
 
@@ -648,10 +664,20 @@ export default function App() {
       onData: (logs) => setPlatformAuditLogs(logs),
       onError: (err) => console.warn('Platform audit listener warning:', err),
     });
+    const unsubWhatsAppSettings = subscribeAllWhatsAppSchoolSettings(
+      (list) => setPlatformWhatsAppSettings(list),
+      (err) => console.warn('Platform WhatsApp settings listener warning:', err)
+    );
+    const unsubWhatsAppLogs = subscribeAllWhatsAppLogs(
+      (list) => setPlatformWhatsAppLogs(list),
+      (err) => console.warn('Platform WhatsApp logs listener warning:', err)
+    );
 
     return () => {
       unsubSummaries();
       unsubAudit();
+      unsubWhatsAppSettings();
+      unsubWhatsAppLogs();
     };
   }, [onPlatformAdminRoute, authUser?.uid, isSuperAdminMode]);
 
@@ -1461,6 +1487,45 @@ export default function App() {
       }
     : createDefaultAttendanceConfig(teacherSchoolOwnerId);
 
+  useEffect(() => {
+    const schoolId = isTeacherPortal ? teacherSchoolOwnerId : authUser?.uid || '';
+    if (!schoolId || onPlatformAdminRoute) return;
+    return subscribeWhatsAppSchoolSettings(schoolId, (settings) => {
+      whatsappSettingsRef.current = settings;
+    });
+  }, [isTeacherPortal, teacherSchoolOwnerId, authUser?.uid, onPlatformAdminRoute]);
+
+  useEffect(() => {
+    return registerAttendanceQrMarkedHook((event) => {
+      const settings = isTeacherPortal
+        ? whatsappSettingsRef.current
+        : {
+            ...whatsappSettingsRef.current,
+            enabled: attendanceConfigRef.current.whatsappEnabled,
+            mode: attendanceConfigRef.current.whatsappMode,
+            senderLabel: attendanceConfigRef.current.whatsappSenderLabel,
+            templatePresent: attendanceConfigRef.current.whatsappTemplatePresent,
+            templateAbsent: attendanceConfigRef.current.whatsappTemplateAbsent,
+          };
+      const rosterStudent = teacherRosterRef.current.find((row) => row.studentId === event.studentId);
+      const adminStudent = studentsRef.current.find((row) => row.id === event.studentId);
+      queueAttendanceWhatsApp({
+        schoolId: event.ownerId,
+        schoolName: isTeacherPortal ? teacherSchoolName || settings.schoolName : schoolSettings.schoolName,
+        settings,
+        studentId: event.studentId,
+        studentName: event.studentName,
+        className: event.classKey || event.classGrade,
+        rollNumber: rosterStudent?.rollNo || adminStudent?.rollNo || '',
+        parentPhone: event.mobileNumber || rosterStudent?.contactNumber || adminStudent?.contactNumber || '',
+        attendanceDate: event.dateKey,
+        attendanceStatus: event.status,
+        markedTimeLocal: event.markedTimeLocal,
+        triggeredByUid: authUser?.uid || event.ownerId,
+      });
+    });
+  }, [isTeacherPortal, teacherSchoolName, schoolSettings.schoolName, authUser?.uid]);
+
   const handleAttendanceScan = async (params: {
     rawPayload: string;
     source: 'qr_camera' | 'qr_usb' | 'qr_image' | 'qr_manual';
@@ -1542,17 +1607,20 @@ export default function App() {
       }
       applyOptimisticRecord(prepared.result.record);
       const matchedRoster = teacherRosterRef.current.find((row) => row.studentId === prepared.result.student.id);
-      finishMarkedScan(teacherSchoolOwnerId, prepared.result, matchedRoster
-        ? {
-            name: matchedRoster.name,
-            classGrade: matchedRoster.classKey,
-            contactNumber: matchedRoster.contactNumber,
-          }
-        : null);
       void prepared.persist().then((persisted) => {
         if (!persisted.ok && persisted.code !== 'DUPLICATE_SCAN') {
           rollbackOptimisticRecord(prepared.result.record.id);
           triggerToast(persisted.message, 'error');
+          return;
+        }
+        if (persisted.ok) {
+          finishMarkedScan(teacherSchoolOwnerId, prepared.result, matchedRoster
+            ? {
+                name: matchedRoster.name,
+                classGrade: matchedRoster.classKey,
+                contactNumber: matchedRoster.contactNumber,
+              }
+            : null);
         }
       });
       return prepared.result;
@@ -1576,11 +1644,14 @@ export default function App() {
       if (isFastScanPrepared(prepared)) {
         applyOptimisticRecord(prepared.result.record);
         const matched = studentsRef.current.find((student) => student.id === prepared.result.student.id);
-        finishMarkedScan(uid, prepared.result, matched || null);
         void prepared.persist().then((persisted) => {
           if (!persisted.ok && persisted.code !== 'DUPLICATE_SCAN') {
             rollbackOptimisticRecord(prepared.result.record.id);
             triggerToast(persisted.message, 'error');
+            return;
+          }
+          if (persisted.ok) {
+            finishMarkedScan(uid, prepared.result, matched || null);
           }
         });
         return prepared.result;
@@ -1649,6 +1720,23 @@ export default function App() {
         triggerToast(res.message, 'error');
         return false;
       }
+      const student = studentsRef.current.find((row) => row.id === params.studentId);
+      if (student && (params.status === 'present' || params.status === 'late' || params.status === 'absent')) {
+        queueAttendanceWhatsApp({
+          schoolId: uid,
+          schoolName: schoolSettings.schoolName,
+          settings: attendanceConfigRef.current,
+          studentId: student.id,
+          studentName: student.name,
+          className: student.classGrade || res.record.classKey,
+          rollNumber: student.rollNo || '',
+          parentPhone: student.contactNumber || '',
+          attendanceDate: params.dateKey,
+          attendanceStatus: params.status,
+          markedTimeLocal: res.record.markedTimeLocal,
+          triggeredByUid: uid,
+        });
+      }
       return true;
     } catch (err) {
       handleCloudError('recording manual attendance', err);
@@ -1690,6 +1778,33 @@ export default function App() {
           ? `Finalized ${input.classKey} (${res.markedAbsentCount} marked absent).`
           : `Finalized ${input.classKey} (unmarked kept uninferred).`
       );
+      if (input.unmarkedAction === 'mark_absent') {
+        const after = await fetchFreshAttendanceRecordsForOwner(uid);
+        const absentRows = after.filter(
+          (row) =>
+            row.dateKey === input.dateKey &&
+            row.classKey === input.classKey &&
+            row.status === 'absent'
+        );
+        for (const row of absentRows) {
+          const student = studentsRef.current.find((item) => item.id === row.studentId);
+          if (!student) continue;
+          queueAttendanceWhatsApp({
+            schoolId: uid,
+            schoolName: schoolSettings.schoolName,
+            settings: attendanceConfigRef.current,
+            studentId: student.id,
+            studentName: student.name,
+            className: student.classGrade || row.classKey,
+            rollNumber: student.rollNo || '',
+            parentPhone: student.contactNumber || '',
+            attendanceDate: row.dateKey,
+            attendanceStatus: 'absent',
+            markedTimeLocal: row.markedTimeLocal,
+            triggeredByUid: uid,
+          });
+        }
+      }
       return true;
     } catch (err) {
       handleCloudError('finalizing attendance session', err);
@@ -1725,6 +1840,23 @@ export default function App() {
         return false;
       }
       triggerToast('Saved audited attendance correction.');
+      const student = studentsRef.current.find((row) => row.id === input.studentId);
+      if (student && (input.newStatus === 'present' || input.newStatus === 'late' || input.newStatus === 'absent')) {
+        queueAttendanceWhatsApp({
+          schoolId: uid,
+          schoolName: schoolSettings.schoolName,
+          settings: attendanceConfigRef.current,
+          studentId: student.id,
+          studentName: student.name,
+          className: student.classGrade || '',
+          rollNumber: student.rollNo || '',
+          parentPhone: student.contactNumber || '',
+          attendanceDate: input.dateKey,
+          attendanceStatus: input.newStatus,
+          markedTimeLocal: '',
+          triggeredByUid: uid,
+        });
+      }
       return true;
     } catch (err) {
       handleCloudError('saving audited correction', err);
@@ -1742,6 +1874,9 @@ export default function App() {
         currentOperatorContext,
         reason,
         schoolSettings.schoolName
+      );
+      await saveWhatsAppSchoolSettingsCloud(
+        whatsappSettingsFromConfig(uid, schoolSettings.schoolName, next)
       );
       setAttendanceConfig({ ...next, ownerId: uid });
       triggerToast('Attendance settings saved to cloud.');
@@ -1808,6 +1943,8 @@ export default function App() {
           errorMsg={platformError}
           onUpdateSchoolStatus={handleSuperAdminUpdateSchool}
           onLogout={handleLogout}
+          whatsappSettings={platformWhatsAppSettings}
+          whatsappLogs={platformWhatsAppLogs}
         />
       );
     }

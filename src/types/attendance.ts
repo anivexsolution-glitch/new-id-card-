@@ -15,6 +15,8 @@ export type AttendanceRole = 'admin' | 'teacher' | 'operator';
 
 export type AttendanceNotificationPref = 'off' | 'present' | 'absent' | 'both';
 
+export type WhatsAppNotificationMode = 'present_only' | 'absent_only' | 'both';
+
 export type AttendanceDeliveryStatus =
   | 'simulated_queued'
   | 'simulated_delivered'
@@ -39,6 +41,11 @@ export interface AttendanceConfig {
   guardianConsentRequired: boolean;
   defaultGuardianConsent: boolean;
   includeTeacherPhotos?: boolean; // Optional: include portrait in minimal teacher roster projection
+  whatsappEnabled: boolean;
+  whatsappMode: WhatsAppNotificationMode;
+  whatsappSenderLabel: string;
+  whatsappTemplatePresent: string;
+  whatsappTemplateAbsent: string;
   updatedAtIso: string;
 }
 

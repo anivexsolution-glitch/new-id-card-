@@ -142,6 +142,21 @@ try {
  for(let n=0;n<40;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();marked=records.docs.some(x=>x.data().studentId==='qa_student'&&x.data().status==='present'&&x.data().dateKey==='2026-12-23');if(marked)break;await new Promise(r=>setTimeout(r,300));}
  assert.ok(marked,'admin manual attendance did not persist in emulator');
  check('School admin still has manual attendance controls');
+ await a.getByRole('button',{name:'Open navigation menu'}).click();
+ await a.getByRole('navigation',{name:'Primary Sidebar Navigation'}).getByRole('button',{name:'Settings',exact:true}).click();
+ await wait(a.getByRole('heading',{name:'Parent WhatsApp Notifications'}));
+ assert.equal(await a.getByLabel('Parent WhatsApp notifications master switch').isChecked(),false);
+ await a.getByLabel('Parent WhatsApp notifications master switch').check();
+ await a.locator('#whatsapp-mode').selectOption('present_only');
+ await a.getByRole('button',{name:'Save Settings',exact:true}).click();
+ await wait(a.getByText('Attendance settings saved to cloud.'));
+ const waSettings=await db.doc('whatsappSchoolSettings/qa_school_a').get();
+ assert.equal(waSettings.exists,true);
+ assert.equal(waSettings.data().enabled,true);
+ assert.equal(waSettings.data().mode,'present_only');
+ check('School admin can save Parent WhatsApp ON/OFF and present-only mode');
+ await p.getByRole('heading',{name:'WhatsApp Notifications',exact:true}).waitFor({state:'visible',timeout:20000});
+ check('Super Admin dashboard shows WhatsApp Notifications overview');
  await teacherNav.getByRole('button',{name:reportNavLabel,exact:true}).click();
  await t.getByRole('button',{name:'Daily Student',exact:true}).click();
  if(androidMode){

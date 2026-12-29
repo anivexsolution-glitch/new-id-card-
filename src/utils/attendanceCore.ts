@@ -48,6 +48,11 @@ export function createDefaultAttendanceConfig(ownerId: string, nowIso?: string):
     guardianConsentRequired: true,
     defaultGuardianConsent: false,
     includeTeacherPhotos: true,
+    whatsappEnabled: false,
+    whatsappMode: 'both',
+    whatsappSenderLabel: '',
+    whatsappTemplatePresent: '',
+    whatsappTemplateAbsent: '',
     updatedAtIso: nowIso || new Date().toISOString(),
   };
 }

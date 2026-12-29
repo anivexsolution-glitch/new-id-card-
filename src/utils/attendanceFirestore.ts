@@ -179,6 +179,14 @@ function normalizeTeacherRosterEntry(
     fatherName: typeof entry.fatherName === 'string' ? entry.fatherName : '',
     motherName: typeof entry.motherName === 'string' ? entry.motherName : '',
     contactNumber: typeof entry.contactNumber === 'string' ? entry.contactNumber : '',
+    cardStatus: entry.cardStatus || 'active',
+    tokenStatus: entry.tokenStatus === 'revoked' ? 'revoked' : 'active',
+    dob: typeof entry.dob === 'string' ? entry.dob : '',
+    bloodGroup: typeof entry.bloodGroup === 'string' ? entry.bloodGroup : '',
+    address: typeof entry.address === 'string' ? entry.address : '',
+    emergencyContact: typeof entry.emergencyContact === 'string' ? entry.emergencyContact : '',
+    session: typeof entry.session === 'string' ? entry.session : '',
+    admissionNo: typeof entry.admissionNo === 'string' ? entry.admissionNo : (entry.idCardNumber || ''),
   };
 }
 

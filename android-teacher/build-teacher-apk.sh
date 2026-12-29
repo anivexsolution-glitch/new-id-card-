@@ -37,6 +37,7 @@ import fs from "node:fs";
 const htmlPath = process.argv[1];
 let text = fs.readFileSync(htmlPath, "utf8");
 text = text.replace(/<title>.*?<\/title>/, "<title>ScholarCard Teacher</title>");
+text = text.replace(/<meta name="viewport" content="[^"]*" \/>/, '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />');
 text = text.replace(/^\s*<link[^>]*https:\/\/fonts\.g(?:oogleapis|static)\.com[^>]*>\s*$/gm, "");
 fs.writeFileSync(htmlPath, text);
 ' "$ASSETS/index.html"
@@ -65,7 +66,7 @@ chmod +x ./gradlew
 ./gradlew --no-daemon :app:assembleRelease
 
 BUILT="$PROJECT/app/build/outputs/apk/release/app-release.apk"
-APK="$OUTPUT_DIRECTORY/ScholarCard-Teacher-1.0.8.apk"
+APK="$OUTPUT_DIRECTORY/ScholarCard-Teacher-1.0.9.apk"
 if [[ ! -f "$BUILT" ]]; then
   echo "Gradle completed without producing the teacher APK." >&2
   exit 1

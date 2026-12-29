@@ -327,6 +327,12 @@ export function projectStudentForTeacher(
     fatherName: String(student.fatherName || '').trim().slice(0, 140),
     motherName: String(student.motherName || '').trim().slice(0, 140),
     contactNumber: String(student.contactNumber || '').trim().slice(0, 40),
+    dob: String(student.dob || '').trim().slice(0, 32),
+    bloodGroup: String(student.bloodGroup || '').trim().slice(0, 16),
+    address: String(student.address || '').trim().slice(0, 240),
+    emergencyContact: String(student.emergencyContact || '').trim().slice(0, 40),
+    session: String(student.session || '').trim().slice(0, 40),
+    admissionNo: String(student.idCardNumber || student.id || '').trim().slice(0, 64),
   };
 }
 
@@ -380,10 +386,12 @@ export function rosterEntryToStudent(entry: TeacherRosterEntry): Student {
     fatherName: entry.fatherName || '',
     motherName: entry.motherName || '',
     contactNumber: entry.contactNumber || '',
-    dob: '',
-    address: '',
+    dob: entry.dob || '',
+    address: entry.address || '',
+    bloodGroup: entry.bloodGroup || '',
+    emergencyContact: entry.emergencyContact || '',
     conveyance: 'No',
-    session: '',
+    session: entry.session || '',
     rollNo: entry.rollNo,
     classGrade: entry.classKey,
     photoUrl: entry.photoUrl,

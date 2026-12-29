@@ -590,11 +590,10 @@ async function main() {
   assert(projNoPhoto.fatherName === sA1.fatherName, 'Teacher projection includes father name for the student detail card');
   assert(projNoPhoto.motherName === (sA1.motherName || ''), 'Teacher projection includes mother name for the student detail card');
   assert(projNoPhoto.contactNumber === sA1.contactNumber, 'Teacher projection includes registered mobile for the student detail card');
+  assert(projNoPhoto.dob === (sA1.dob || ''), 'Teacher projection includes date of birth for the student detail card');
+  assert(projNoPhoto.bloodGroup === (sA1.bloodGroup || ''), 'Teacher projection includes blood group for the student detail card');
+  assert(projNoPhoto.address === (sA1.address || ''), 'Teacher projection includes address for the student detail card');
   for (const forbidden of [
-    'emergencyContact',
-    'address',
-    'dob',
-    'bloodGroup',
     'attendanceToken',
   ]) {
     assert(!projKeys.includes(forbidden), `Teacher projection excludes unrelated field "${forbidden}"`);

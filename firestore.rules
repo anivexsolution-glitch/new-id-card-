@@ -220,8 +220,9 @@ service cloud.firestore {
         && mirror.data.ownerId == ownerId && mirror.data.studentId == data.studentId
         && mirror.data.classSlug == data.classSlug && mirror.data.status == 'active'
         && roster.data.ownerId == ownerId && roster.data.studentId == data.studentId
-        && roster.data.classSlug == data.classSlug && roster.data.cardStatus == 'active'
-        && roster.data.tokenStatus == 'active'
+        && roster.data.classSlug == data.classSlug
+        && (!('cardStatus' in roster.data) || roster.data.cardStatus == 'active')
+        && (!('tokenStatus' in roster.data) || roster.data.tokenStatus == 'active')
         && master.data.ownerId == ownerId && master.data.attendanceToken == token
         && (!('cardStatus' in master.data) || master.data.cardStatus == 'active')
         && data.source == 'qr_camera' && data.status in ['present', 'late']
@@ -342,6 +343,7 @@ service cloud.firestore {
           'studentId', 'ownerId', 'classSlug', 'classKey', 'className', 'section',
           'name', 'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
           'fatherName', 'motherName', 'contactNumber',
+          'dob', 'bloodGroup', 'address', 'emergencyContact', 'session', 'admissionNo',
           'createdAt', 'updatedAt'
         ])
         && data.studentId == studentId
@@ -359,7 +361,13 @@ service cloud.firestore {
         && data.tokenStatus in ['active', 'revoked']
         && data.fatherName is string && data.fatherName.size() <= 140
         && data.motherName is string && data.motherName.size() <= 140
-        && data.contactNumber is string && data.contactNumber.size() <= 40;
+        && data.contactNumber is string && data.contactNumber.size() <= 40
+        && (!('dob' in data) || (data.dob is string && data.dob.size() <= 32))
+        && (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 16))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() <= 40))
+        && (!('session' in data) || (data.session is string && data.session.size() <= 40))
+        && (!('admissionNo' in data) || (data.admissionNo is string && data.admissionNo.size() <= 64));
     }
 
     function isValidTeacherScheduleDoc(data, ownerId) {
@@ -1048,7 +1056,8 @@ service cloud.firestore {
           && incoming().markedAtIso is string && incoming().markedAtIso.size() <= 64
           && incoming().markedTimeLocal is string && incoming().markedTimeLocal.size() <= 16
           && incoming().markedByUid == request.auth.uid
-          && incoming().markedByEmail == request.auth.token.email
+          && incoming().markedByEmail is string
+          && incoming().markedByEmail.lower() == request.auth.token.email.lower()
           && incoming().createdAt == request.time && incoming().updatedAt == request.time
           && isAssignedTeacherForClass(userId, incoming().classSlug)
           && validTeacherScanProof(userId, recordId, incoming());
@@ -1380,7 +1389,9 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'classSlug', 'classKey', 'className', 'section', 'name',
             'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
-            'fatherName', 'motherName', 'contactNumber', 'updatedAt'
+            'fatherName', 'motherName', 'contactNumber',
+            'dob', 'bloodGroup', 'address', 'emergencyContact', 'session', 'admissionNo',
+            'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId)
           && isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')

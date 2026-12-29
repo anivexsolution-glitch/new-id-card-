@@ -40,6 +40,7 @@ try {
   $html=Join-Path $Assets 'index.html'
   $text=[IO.File]::ReadAllText($html)
   $text=$text -replace '<title>.*?</title>','<title>ScholarCard Teacher</title>'
+  $text=$text -replace '<meta name="viewport" content="[^"]*" />','<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />'
   $text=$text -replace '(?m)^\s*<link[^>]*https://fonts\.g(?:oogleapis|static)\.com[^>]*>\s*',''
   [IO.File]::WriteAllText($html,$text,[Text.UTF8Encoding]::new($false))
 
@@ -67,7 +68,7 @@ try {
   Push-Location $PSScriptRoot
   try { Invoke-Checked (Join-Path $PSScriptRoot 'gradlew.bat') @('--no-daemon',':app:assembleRelease') }
   finally { Pop-Location }
-  $apk=Join-Path $OutputDirectory 'ScholarCard-Teacher-1.0.8.apk'
+  $apk=Join-Path $OutputDirectory 'ScholarCard-Teacher-1.0.9.apk'
   $builtApk=Join-Path $PSScriptRoot 'app/build/outputs/apk/release/app-release.apk'
   if (!(Test-Path $builtApk)) { throw 'Gradle completed without producing the teacher APK.' }
   Copy-Item -LiteralPath $builtApk -Destination $apk -Force

@@ -3,10 +3,10 @@
   <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar">true</item>
-    <item name="android:statusBarColor">#F2F2F7</item>
-    <item name="android:navigationBarColor">#F2F2F7</item>
-    <item name="android:windowBackground">#F2F2F7</item>
-    <item name="android:colorAccent">#1C1C1E</item>
+    <item name="android:statusBarColor">#EEF3FA</item>
+    <item name="android:navigationBarColor">#EEF3FA</item>
+    <item name="android:windowBackground">#EEF3FA</item>
+    <item name="android:colorAccent">#007AFF</item>
     <item name="android:windowActionModeOverlay">true</item>
     <item name="android:windowFullscreen">false</item>
     <item name="android:fitsSystemWindows">true</item>

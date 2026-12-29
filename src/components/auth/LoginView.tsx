@@ -366,7 +366,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         {/* Pending Email Verification Gate */}
         {pendingVerificationUser ? (
-          <div className="bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm">
+          <div className={teacherOnly ? 'teacher-login-card' : 'bg-white rounded-2xl border border-[#E3E7EB] overflow-hidden shadow-sm'}>
             <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-[#E3E7EB]">
               <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A77C50]">
                 Verification Pending

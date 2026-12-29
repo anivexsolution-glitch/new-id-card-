@@ -350,8 +350,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 className="w-full h-full object-contain bg-white p-1"
                 referrerPolicy="no-referrer"
               />
+            ) : teacherOnly ? (
+              <svg viewBox="0 0 108 108" className="w-7 h-7" aria-hidden="true">
+                <path
+                  d="M33 33h42q4 0 4 4v40q0 4-4 4H33q-4 0-4-4V37q0-4 4-4zm8-7v14m26-14v14M30 47h48M41 62l9 8 18-17"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             ) : (
-              <CreditCard className={`w-6 h-6 ${teacherOnly ? 'text-white' : 'text-[#E5C192]'}`} />
+              <CreditCard className="w-6 h-6 text-[#E5C192]" />
             )}
           </div>
           <div className="min-w-0">

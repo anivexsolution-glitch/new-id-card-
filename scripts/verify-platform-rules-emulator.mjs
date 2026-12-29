@@ -38,7 +38,7 @@ try {
   const student='qr_student', sid='ses_'+compact+'_8_a', rid='att_'+compact+'_'+student;
   await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(doc(d,'users','school_a'),{uid:'school_a'});await setDoc(ref(d,'teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug:'8_a',cardStatus:'active',tokenStatus:'active'});await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug:'8_a',status:'active'});await setDoc(doc(d,'teacherQrTokens',foreign),{ownerId:'school_b',studentId:student,classSlug:'8_a',status:'active'});await setDoc(ref(d,'students',student),{ownerId:'school_a',id:student,attendanceToken:token,cardStatus:'active'});});
   const record={id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug:'8_a',classKey:'8 - A',className:'8',section:'A',status:'present',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'08:00:00',markedByUid:'teacher_a',markedByEmail:'teacher_a@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
-  const attempt=(qr,changes={})=>{const batch=writeBatch(teacher);batch.set(ref(teacher,'attendanceRecords',rid),{...record,...changes});batch.set(ref(teacher,'teacherScanProofs',rid),{token:qr,createdAt:serverTimestamp()});return batch.commit()};
+  const attempt=(qr,changes={})=>{const batch=writeBatch(teacher);batch.set(ref(teacher,'attendanceRecords',rid),{...record,...changes});batch.set(ref(teacher,'teacherScanProofs',rid),{token:qr,createdAt:serverTimestamp()});batch.set(ref(teacher,'attendanceAuditLogs','aud_qr_'+compact+'_'+student),{id:'aud_qr_'+compact+'_'+student,ownerId:'school_a',dateKey,studentId:student,recordId:rid,sessionId:sid,action:'mark_qr',previousStatus:'not_marked',newStatus:'present',reason:'QR scan (qr_camera)',actorUid:'teacher_a',actorEmail:'teacher_a@qa.example',actorRole:'teacher',source:'qr_camera',occurredAtIso:new Date().toISOString(),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});return batch.commit()};
   await assertFails(setDoc(ref(teacher,'attendanceRecords',rid),record));
   await assertFails(attempt(token,{source:'manual'}));
   await assertFails(attempt(token,{status:'absent'}));
@@ -53,6 +53,137 @@ try {
   await assertFails(setDoc(ref(teacher,'attendanceSessions',sid),{id:sid,status:'finalized'}));
   await assertSucceeds(updateDoc(ref(a,'attendanceRecords',rid),{status:'absent',source:'manual',markedByUid:'school_a',markedByEmail:'school_a@qa.example',updatedAt:serverTimestamp()}));
   assert.equal((await getDoc(ref(teacher,'attendanceRecords',rid))).data().status,'absent');
+ });
+ await test('Teacher Class I-A scan write succeeds, including legacy roster rows missing tokenStatus',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-',''), token='I'.repeat(43);
+  const student='std_ia_8', classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug, rid='att_'+compact+'_'+student;
+  const teacherIa=ctx('teacher_ia');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,classKey:'Class I - A',teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug,classKey:'Class I - A',className:'Class I',section:'A',name:'AYAJ NAWAZ',rollNo:'8',idCardNumber:'SCH-8',photoUrl:'',fatherName:'F',motherName:'M',contactNumber:'999'});
+    await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug,status:'active'});
+    await setDoc(doc(d,'users','school_a','students',student),{ownerId:'school_a',id:student,attendanceToken:token,cardStatus:'active',classGrade:'Class I-A'});
+  });
+  const record={id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'teacher_ia',markedByEmail:'Teacher_IA@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const batch=writeBatch(teacherIa);
+  batch.set(doc(teacherIa,'users','school_a','attendanceRecords',rid),record);
+  batch.set(doc(teacherIa,'users','school_a','teacherScanProofs',rid),{token,createdAt:serverTimestamp()});
+  batch.set(doc(teacherIa,'users','school_a','attendanceAuditLogs','aud_qr_'+compact+'_ia'),{id:'aud_qr_'+compact+'_ia',ownerId:'school_a',dateKey,studentId:student,recordId:rid,sessionId:sid,action:'mark_qr',previousStatus:'not_marked',newStatus:'late',reason:'QR scan (qr_camera)',actorUid:'teacher_ia',actorEmail:'teacher_ia@qa.example',actorRole:'teacher',source:'qr_camera',occurredAtIso:new Date().toISOString(),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(batch.commit());
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceRecords',rid))).data().markedTimeLocal,'11:39:00');
+ });
+ await test('Teacher QR scan succeeds for present/late after a live class session exists, including the real Teacher App payload',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-',''), token='L'.repeat(43);
+  const student='std_ia_late', classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug, rid='att_'+compact+'_'+student;
+  const teacherIa=ctx('teacher_ia');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,classKey:'Class I - A',teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug,classKey:'Class I - A',className:'Class I',section:'A',name:'AYAJ NAWAZ',rollNo:'8'});
+    await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug,status:'active'});
+    await setDoc(doc(d,'users','school_a','students',student),{ownerId:'school_a',id:student,classGrade:'Class I-A'});
+    await setDoc(doc(d,'users','school_a','attendanceSessions',sid),{id:sid,ownerId:'school_a',dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',timezone:'Asia/Kolkata',status:'open',isHoliday:false,holidayReason:'',entryStartTime:'07:30',lateCutoffTime:'08:15',finalizedAtIso:'',finalizedByUid:'',finalizedByEmail:'',presentCount:20,lateCount:7,absentCount:0,leaveCount:0,totalStudents:34});
+  });
+  const record={id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const batch=writeBatch(teacherIa);
+  batch.set(doc(teacherIa,'users','school_a','teacherScanProofs',rid),{token,createdAt:serverTimestamp()});
+  batch.set(doc(teacherIa,'users','school_a','attendanceRecords',rid),record);
+  await assertSucceeds(batch.commit());
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceRecords',rid))).data().status,'late');
+  const presentStudent='std_ia_present', presentRid='att_'+compact+'_'+presentStudent, presentToken='P'.repeat(43);
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a','teacherRoster',presentStudent),{ownerId:'school_a',studentId:presentStudent,classSlug});
+    await setDoc(doc(d,'teacherQrTokens',presentToken),{ownerId:'school_a',studentId:presentStudent,classSlug});
+    await setDoc(doc(d,'users','school_a','students',presentStudent),{id:presentStudent,attendanceToken:presentToken});
+  });
+  const presentBatch=writeBatch(teacherIa);
+  presentBatch.set(doc(teacherIa,'users','school_a','teacherScanProofs',presentRid),{token:presentToken,createdAt:serverTimestamp()});
+  presentBatch.set(doc(teacherIa,'users','school_a','attendanceRecords',presentRid),{...record,id:presentRid,studentId:presentStudent,status:'present',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(presentBatch.commit());
+  const absentBatch=writeBatch(teacherIa);
+  absentBatch.set(doc(teacherIa,'users','school_a','teacherScanProofs','att_'+compact+'_absent'),{token,createdAt:serverTimestamp()});
+  absentBatch.set(doc(teacherIa,'users','school_a','attendanceRecords','att_'+compact+'_absent'),{...record,id:'att_'+compact+'_absent',status:'absent',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertFails(absentBatch.commit());
+  const leaveBatch=writeBatch(teacherIa);
+  leaveBatch.set(doc(teacherIa,'users','school_a','teacherScanProofs','att_'+compact+'_leave'),{token,createdAt:serverTimestamp()});
+  leaveBatch.set(doc(teacherIa,'users','school_a','attendanceRecords','att_'+compact+'_leave'),{...record,id:'att_'+compact+'_leave',status:'leave',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertFails(leaveBatch.commit());
+ });
+ await test('Teacher re-scan of an existing same-day record is denied as an update, and leftover proofs can be completed',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-',''), token='U'.repeat(43);
+  const student='std_ia_dup', classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug, rid='att_'+compact+'_'+student;
+  const teacherIa=ctx('teacher_ia');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug});
+    await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug,status:'active'});
+    await setDoc(doc(d,'users','school_a','students',student),{ownerId:'school_a',id:student,attendanceToken:token,cardStatus:'active'});
+    await setDoc(doc(d,'users','school_a','attendanceRecords',rid),{id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,status:'late',source:'qr_camera',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0});
+  });
+  const dup=writeBatch(teacherIa);
+  dup.set(doc(teacherIa,'users','school_a','teacherScanProofs',rid),{token,createdAt:serverTimestamp()});
+  dup.set(doc(teacherIa,'users','school_a','attendanceRecords',rid),{id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertFails(dup.commit());
+  const leftoverStudent='std_ia_proof', leftoverRid='att_'+compact+'_'+leftoverStudent, leftoverToken='V'.repeat(43);
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a','teacherRoster',leftoverStudent),{ownerId:'school_a',studentId:leftoverStudent,classSlug});
+    await setDoc(doc(d,'teacherQrTokens',leftoverToken),{ownerId:'school_a',studentId:leftoverStudent,classSlug,status:'active'});
+    await setDoc(doc(d,'users','school_a','students',leftoverStudent),{ownerId:'school_a',id:leftoverStudent,attendanceToken:leftoverToken});
+    await setDoc(doc(d,'users','school_a','teacherScanProofs',leftoverRid),{token:leftoverToken,createdAt:new Date()});
+  });
+  const finish=writeBatch(teacherIa);
+  finish.set(doc(teacherIa,'users','school_a','teacherScanProofs',leftoverRid),{token:leftoverToken,createdAt:serverTimestamp()});
+  finish.set(doc(teacherIa,'users','school_a','attendanceRecords',leftoverRid),{id:leftoverRid,ownerId:'school_a',studentId:leftoverStudent,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'present',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'08:01:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(finish.commit());
+ });
+ await test('School owner can write the Teacher App proof+record scan batch',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-',''), token='O'.repeat(43);
+  const student='std_ia_owner', classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug, rid='att_'+compact+'_'+student;
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug,cardStatus:'active',tokenStatus:'active'});
+    await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug,status:'active'});
+    await setDoc(doc(d,'users','school_a','students',student),{ownerId:'school_a',id:student,attendanceToken:token,cardStatus:'active'});
+  });
+  const ownerBatch=writeBatch(a);
+  ownerBatch.set(doc(a,'users','school_a','teacherScanProofs',rid),{token,createdAt:serverTimestamp()});
+  ownerBatch.set(doc(a,'users','school_a','attendanceRecords',rid),{id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'school_a',markedByEmail:'school_a@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(ownerBatch.commit());
+ });
+ await test('Finalized class session still blocks a teacher QR scan',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-',''), token='F'.repeat(43);
+  const student='std_ia_final', classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug, rid='att_'+compact+'_'+student;
+  const teacherIa=ctx('teacher_ia');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug,cardStatus:'active',tokenStatus:'active'});
+    await setDoc(doc(d,'teacherQrTokens',token),{ownerId:'school_a',studentId:student,classSlug,status:'active'});
+    await setDoc(doc(d,'users','school_a','students',student),{ownerId:'school_a',id:student,attendanceToken:token,cardStatus:'active'});
+    await setDoc(doc(d,'users','school_a','attendanceSessions',sid),{id:sid,ownerId:'school_a',dateKey,classSlug,status:'finalized'});
+  });
+  const batch=writeBatch(teacherIa);
+  batch.set(doc(teacherIa,'users','school_a','teacherScanProofs',rid),{token,createdAt:serverTimestamp()});
+  batch.set(doc(teacherIa,'users','school_a','attendanceRecords',rid),{id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertFails(batch.commit());
  });
  await test('Disabled module blocks direct Firestore reads',async()=>{await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(doc(d,'users','school_a'),{uid:'school_a'});await setDoc(doc(d,'users','school_a','customTemplates','qa'),{ownerId:'school_a'});await setDoc(doc(d,'users','school_a','attendanceConfig','default'),{ownerId:'school_a'});await updateDoc(doc(d,'schoolSummaries','school_a'),{enabledModules:{idMaker:false,attendance:false}})});await assertFails(getDoc(doc(a,'users','school_a','customTemplates','qa')));await assertFails(getDoc(doc(a,'users','school_a','attendanceConfig','default')));});
  await test('Suspended school keeps own billing and notices, not workspace',async()=>{await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'schoolSummaries','school_a'),{status:'suspended'}));await assertSucceeds(getDoc(bill(a)));await assertSucceeds(getDoc(notice(a,'school_a','notice1')));await assertFails(getDocs(collection(a,'users','school_a','students')));});

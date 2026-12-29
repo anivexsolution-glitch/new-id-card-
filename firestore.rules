@@ -80,15 +80,17 @@ service cloud.firestore {
     // without auto-migration writes. Newly registered (`pending_approval`) and `suspended`
     // schools are authoritatively blocked across tenant collections.
     function isSchoolAllowedAccess(ownerId) {
-      return (exists(/databases/$(database)/documents/schoolSummaries/$(ownerId))
-          && get(/databases/$(database)/documents/schoolSummaries/$(ownerId)).data.status == 'active')
-        || (!exists(/databases/$(database)/documents/schoolSummaries/$(ownerId))
+      let summaryPath = /databases/$(database)/documents/schoolSummaries/$(ownerId);
+      return (exists(summaryPath)
+          && get(summaryPath).data.get('status', '') == 'active')
+        || (!exists(summaryPath)
           && exists(/databases/$(database)/documents/users/$(ownerId)/settings/school));
     }
 
     function isModuleEnabled(ownerId, moduleName) {
-      return !exists(/databases/$(database)/documents/schoolSummaries/$(ownerId))
-        || get(/databases/$(database)/documents/schoolSummaries/$(ownerId)).data.enabledModules[moduleName] == true;
+      let summaryPath = /databases/$(database)/documents/schoolSummaries/$(ownerId);
+      return !exists(summaryPath)
+        || get(summaryPath).data.get('enabledModules', {}).get(moduleName, false) == true;
     }
 
     function isValidSchoolCodeLower(code) {
@@ -162,24 +164,28 @@ service cloud.firestore {
     }
 
     function isActiveTeacher(ownerId) {
+      let memberPath = /databases/$(database)/documents/users/$(ownerId)/teacherMemberships/$(request.auth.uid);
+      let member = get(memberPath);
       return hasVerifiedEmail()
         && isSchoolAllowedAccess(ownerId)
         && isModuleEnabled(ownerId, 'attendance')
-        && exists(/databases/$(database)/documents/users/$(ownerId)/teacherMemberships/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(ownerId)/teacherMemberships/$(request.auth.uid)).data.ownerId == ownerId
-        && get(/databases/$(database)/documents/users/$(ownerId)/teacherMemberships/$(request.auth.uid)).data.role == 'teacher'
-        && get(/databases/$(database)/documents/users/$(ownerId)/teacherMemberships/$(request.auth.uid)).data.status == 'active'
-        && get(/databases/$(database)/documents/users/$(ownerId)/teacherMemberships/$(request.auth.uid)).data.emailLower == request.auth.token.email.lower();
+        && exists(memberPath)
+        && member.data.get('ownerId', '') == ownerId
+        && member.data.get('role', '') == 'teacher'
+        && member.data.get('status', '') == 'active'
+        && member.data.get('emailLower', '').lower() == request.auth.token.email.lower();
     }
 
     function isAssignedTeacherForClass(ownerId, classSlug) {
+      let assignPath = /databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug);
+      let assignment = get(assignPath);
       return isActiveTeacher(ownerId)
         && isValidId(classSlug)
-        && exists(/databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug))
-        && get(/databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug)).data.ownerId == ownerId
-        && get(/databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug)).data.teacherUid == request.auth.uid
-        && get(/databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug)).data.teacherEmailLower == request.auth.token.email.lower()
-        && get(/databases/$(database)/documents/users/$(ownerId)/classAssignments/$(classSlug)).data.status == 'active';
+        && exists(assignPath)
+        && assignment.data.get('ownerId', '') == ownerId
+        && assignment.data.get('teacherUid', '') == request.auth.uid
+        && assignment.data.get('teacherEmailLower', '').lower() == request.auth.token.email.lower()
+        && assignment.data.get('status', '') == 'active';
     }
 
     // A transaction must be able to read a not-yet-created daily document.
@@ -193,12 +199,13 @@ service cloud.firestore {
     function canReadMissingTeacherRecord(ownerId, recordId) {
       let studentId = recordId.replace('^att_[0-9]{8}_', '');
       let ref = /databases/$(database)/documents/users/$(ownerId)/teacherRoster/$(studentId);
+      let roster = get(ref);
       return recordId.matches('^att_[0-9]{8}_[a-zA-Z0-9_-]{1,80}$')
         && isActiveTeacher(ownerId)
         && exists(ref)
-        && get(ref).data.ownerId == ownerId
-        && get(ref).data.studentId == studentId
-        && isAssignedTeacherForClass(ownerId, get(ref).data.classSlug);
+        && roster.data.get('ownerId', ownerId) == ownerId
+        && roster.data.get('studentId', studentId) == studentId
+        && isAssignedTeacherForClass(ownerId, roster.data.get('classSlug', ''));
     }
 
     function teacherToday(dateKey) {
@@ -208,28 +215,42 @@ service cloud.firestore {
         && int(parts[1]) == local.month() && int(parts[2]) == local.day();
     }
 
+    // Keep this helper compact: teacher QR creates already sit near Firestore's
+    // 1000-expression ceiling. Binding each get() once is required so a live
+    // class session document can be checked without permission-denied.
     function validTeacherScanProof(ownerId, recordId, data) {
       let proof = getAfter(/databases/$(database)/documents/users/$(ownerId)/teacherScanProofs/$(recordId));
-      let token = proof.data.token;
-      let mirror = get(/databases/$(database)/documents/teacherQrTokens/$(token));
-      let roster = get(/databases/$(database)/documents/users/$(ownerId)/teacherRoster/$(data.studentId));
-      let master = get(/databases/$(database)/documents/users/$(ownerId)/students/$(data.studentId));
-      let session = /databases/$(database)/documents/users/$(ownerId)/attendanceSessions/$(data.sessionId);
-      return proof.data.createdAt == request.time
+      let token = proof.data.get('token', '');
+      let mirrorPath = /databases/$(database)/documents/teacherQrTokens/$(token);
+      let rosterPath = /databases/$(database)/documents/users/$(ownerId)/teacherRoster/$(data.studentId);
+      let masterPath = /databases/$(database)/documents/users/$(ownerId)/students/$(data.studentId);
+      let sessionPath = /databases/$(database)/documents/users/$(ownerId)/attendanceSessions/$(data.sessionId);
+      let mirror = get(mirrorPath);
+      let roster = get(rosterPath);
+      let master = get(masterPath);
+      return proof.data.get('createdAt', null) == request.time
         && isValidAttendanceToken(token)
-        && mirror.data.ownerId == ownerId && mirror.data.studentId == data.studentId
-        && mirror.data.classSlug == data.classSlug && mirror.data.status == 'active'
-        && roster.data.ownerId == ownerId && roster.data.studentId == data.studentId
-        && roster.data.classSlug == data.classSlug && roster.data.cardStatus == 'active'
-        && roster.data.tokenStatus == 'active'
-        && master.data.ownerId == ownerId && master.data.attendanceToken == token
-        && (!('cardStatus' in master.data) || master.data.cardStatus == 'active')
+        && exists(mirrorPath)
+        && mirror.data.get('ownerId', '') == ownerId
+        && mirror.data.get('studentId', '') == data.studentId
+        && mirror.data.get('classSlug', '') == data.classSlug
+        && mirror.data.get('status', 'active') == 'active'
+        && exists(rosterPath)
+        && roster.data.get('ownerId', ownerId) == ownerId
+        && roster.data.get('studentId', data.studentId) == data.studentId
+        && roster.data.get('classSlug', '') == data.classSlug
+        && roster.data.get('cardStatus', 'active') == 'active'
+        && roster.data.get('tokenStatus', 'active') == 'active'
+        && exists(masterPath)
+        && master.data.get('ownerId', ownerId) == ownerId
+        && master.data.get('attendanceToken', token) == token
+        && master.data.get('cardStatus', 'active') == 'active'
         && data.source == 'qr_camera' && data.status in ['present', 'late']
         && data.isCorrected == false && data.correctionCount == 0 && data.note == ''
         && teacherToday(data.dateKey)
         && recordId == 'att_' + data.dateKey.replace('-', '') + '_' + data.studentId
         && data.sessionId == 'ses_' + data.dateKey.replace('-', '') + '_' + data.classSlug
-        && (!exists(session) || get(session).data.status == 'open');
+        && (!exists(sessionPath) || get(sessionPath).data.get('status', 'open') == 'open');
     }
 
     function isValidClassSlug(slug) {
@@ -342,6 +363,7 @@ service cloud.firestore {
           'studentId', 'ownerId', 'classSlug', 'classKey', 'className', 'section',
           'name', 'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
           'fatherName', 'motherName', 'contactNumber',
+          'dob', 'bloodGroup', 'address', 'emergencyContact', 'session', 'admissionNo',
           'createdAt', 'updatedAt'
         ])
         && data.studentId == studentId
@@ -359,7 +381,13 @@ service cloud.firestore {
         && data.tokenStatus in ['active', 'revoked']
         && data.fatherName is string && data.fatherName.size() <= 140
         && data.motherName is string && data.motherName.size() <= 140
-        && data.contactNumber is string && data.contactNumber.size() <= 40;
+        && data.contactNumber is string && data.contactNumber.size() <= 40
+        && (!('dob' in data) || (data.dob is string && data.dob.size() <= 32))
+        && (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 16))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() <= 40))
+        && (!('session' in data) || (data.session is string && data.session.size() <= 40))
+        && (!('admissionNo' in data) || (data.admissionNo is string && data.admissionNo.size() <= 64));
     }
 
     function isValidTeacherScheduleDoc(data, ownerId) {
@@ -979,7 +1007,10 @@ service cloud.firestore {
         allow get: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance') && isValidId(recordId) && (
           (isVerifiedOwner(userId) && (resource == null || (resource.data.ownerId == request.auth.uid && hasParentUser(userId))))
           || (resource == null && canReadMissingTeacherRecord(userId, recordId))
-          || (resource != null && resource.data.ownerId == userId && ('classSlug' in resource.data) && isAssignedTeacherForClass(userId, resource.data.classSlug))
+          || (resource != null && resource.data.get('ownerId', '') == userId && (
+            (('classSlug' in resource.data) && isAssignedTeacherForClass(userId, resource.data.classSlug))
+            || canReadMissingTeacherRecord(userId, recordId)
+          ))
         );
         allow list: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance') && (
           (isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid)
@@ -1027,12 +1058,6 @@ service cloud.firestore {
         // Firestore's 1000-expression evaluation ceiling.
         allow create: if incoming().source == 'qr_camera'
           && isValidId(recordId)
-          && incoming().keys().hasAll([
-            'id', 'ownerId', 'studentId', 'sessionId', 'dateKey', 'classSlug',
-            'classKey', 'className', 'section', 'status', 'source', 'markedAtIso',
-            'markedTimeLocal', 'markedByUid', 'markedByEmail', 'note',
-            'isCorrected', 'correctionCount', 'createdAt', 'updatedAt'
-          ])
           && incoming().keys().hasOnly([
             'id', 'ownerId', 'studentId', 'sessionId', 'dateKey', 'classSlug',
             'classKey', 'className', 'section', 'status', 'source', 'markedAtIso',
@@ -1048,7 +1073,8 @@ service cloud.firestore {
           && incoming().markedAtIso is string && incoming().markedAtIso.size() <= 64
           && incoming().markedTimeLocal is string && incoming().markedTimeLocal.size() <= 16
           && incoming().markedByUid == request.auth.uid
-          && incoming().markedByEmail == request.auth.token.email
+          && incoming().markedByEmail is string
+          && incoming().markedByEmail.lower() == request.auth.token.email.lower()
           && incoming().createdAt == request.time && incoming().updatedAt == request.time
           && isAssignedTeacherForClass(userId, incoming().classSlug)
           && validTeacherScanProof(userId, recordId, incoming());
@@ -1081,15 +1107,15 @@ service cloud.firestore {
 
       // QR proof is write-only; never reveal stored opaque student tokens via roster/records.
       match /teacherScanProofs/{recordId} {
-        allow read, update, delete: if false;
-        allow create: if isActiveTeacher(userId)
+        allow read, delete: if false;
+        allow create, update: if (isVerifiedOwner(userId) || isActiveTeacher(userId))
           && isValidId(recordId)
           && incoming().keys().hasOnly(['token', 'createdAt'])
           && isValidAttendanceToken(incoming().token)
           && incoming().createdAt == request.time
-          && getAfter(/databases/$(database)/documents/users/$(userId)/attendanceRecords/$(recordId)).data.createdAt == request.time
-          && getAfter(/databases/$(database)/documents/users/$(userId)/attendanceRecords/$(recordId)).data.markedByUid == request.auth.uid
-          && getAfter(/databases/$(database)/documents/users/$(userId)/attendanceRecords/$(recordId)).data.source == 'qr_camera';
+          && getAfter(/databases/$(database)/documents/users/$(userId)/attendanceRecords/$(recordId)).data.get('markedByUid', '') == request.auth.uid
+          && getAfter(/databases/$(database)/documents/users/$(userId)/attendanceRecords/$(recordId)).data.get('source', '') == 'qr_camera'
+          && getAfter(/databases/$(database)/documents/users/$(userId)/attendanceRecords/$(recordId)).data.get('createdAt', null) == request.time;
       }
 
       match /attendanceAuditLogs/{auditId} {
@@ -1380,7 +1406,9 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'classSlug', 'classKey', 'className', 'section', 'name',
             'rollNo', 'idCardNumber', 'cardStatus', 'photoUrl', 'tokenStatus',
-            'fatherName', 'motherName', 'contactNumber', 'updatedAt'
+            'fatherName', 'motherName', 'contactNumber',
+            'dob', 'bloodGroup', 'address', 'emergencyContact', 'session', 'admissionNo',
+            'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId)
           && isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')

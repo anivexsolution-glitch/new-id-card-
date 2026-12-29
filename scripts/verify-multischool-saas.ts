@@ -232,7 +232,7 @@ assert(rules.includes('function isPlatformSuperAdmin()'), 'rules define isPlatfo
 assert(rules.includes("request.auth.token.get('superAdmin', false) == true"), 'rules check trusted Firebase custom claim superAdmin');
 assert(rules.includes('platformAdmins/$(request.auth.uid)'), 'rules check immutable platformAdmins registry');
 assert(rules.includes('function isSchoolAllowedAccess(ownerId)'), 'rules define isSchoolAllowedAccess(ownerId)');
-assert(rules.includes('!exists(/databases/$(database)/documents/schoolSummaries/$(ownerId))'), 'rules preserve legacy owner without schoolSummaries doc');
+assert(rules.includes('!exists(summaryPath)') && rules.includes('users/$(ownerId)/settings/school'), 'rules preserve legacy owner without schoolSummaries doc');
 assert(rules.includes('match /schoolSummaries/{schoolId}'), 'rules include schoolSummaries collection');
 assert(rules.includes("incoming().status == 'pending_approval'"), 'rules force new school registrations to start as pending_approval');
 assert(rules.includes('allow list: if isPlatformSuperAdmin();'), 'rules restrict schoolSummaries listing to Super Admin only');

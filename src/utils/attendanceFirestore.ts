@@ -18,7 +18,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { Student } from '../types';
 import type {
   AttendanceAuditLog,
@@ -179,6 +179,14 @@ function normalizeTeacherRosterEntry(
     fatherName: typeof entry.fatherName === 'string' ? entry.fatherName : '',
     motherName: typeof entry.motherName === 'string' ? entry.motherName : '',
     contactNumber: typeof entry.contactNumber === 'string' ? entry.contactNumber : '',
+    cardStatus: entry.cardStatus || 'active',
+    tokenStatus: entry.tokenStatus === 'revoked' ? 'revoked' : 'active',
+    dob: typeof entry.dob === 'string' ? entry.dob : '',
+    bloodGroup: typeof entry.bloodGroup === 'string' ? entry.bloodGroup : '',
+    address: typeof entry.address === 'string' ? entry.address : '',
+    emergencyContact: typeof entry.emergencyContact === 'string' ? entry.emergencyContact : '',
+    session: typeof entry.session === 'string' ? entry.session : '',
+    admissionNo: typeof entry.admissionNo === 'string' ? entry.admissionNo : (entry.idCardNumber || ''),
   };
 }
 
@@ -575,8 +583,8 @@ export function createFirestoreTeacherAttendanceAdapter(
                   markedAtIso: record.markedAtIso,
                   markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
                   markedByUid: record.markedByUid,
-                  markedByEmail: String(record.markedByEmail || '').slice(0, 254),
-                  note: String(record.note || '').slice(0, 240),
+                  markedByEmail: String(auth.currentUser?.email || record.markedByEmail || '').slice(0, 254),
+                  note: '',
                   isCorrected: false,
                   correctionCount: 0,
                   createdAt: serverTimestamp(),

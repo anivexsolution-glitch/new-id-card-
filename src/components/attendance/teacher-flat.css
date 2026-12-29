@@ -178,7 +178,18 @@ html.teacher-text-scale {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.teacher-flat-modal-card { position: relative; width: min(100%, 420px); border-radius: 22px 22px 18px 18px; padding: 1.1rem 1.15rem 1.25rem; background: #FFFFFF; }
+.teacher-flat-modal-card { position: relative; width: min(100%, 420px); max-height: min(88dvh, 760px); display: flex; flex-direction: column; border-radius: 22px 22px 18px 18px; padding: 1.1rem 1.15rem 1.25rem; background: #FFFFFF; }
+.teacher-flat-modal-body { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 0.15rem; }
+.teacher-flat-detail-stats { background: #F8FAFC; border: 1px solid rgba(148,163,184,0.28); border-radius: 16px; padding: 0.8rem 0.85rem; margin-bottom: 0.95rem; }
+.teacher-flat-detail-stats-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.65rem; }
+.teacher-flat-detail-stats-head strong { font-size: 0.82rem; }
+.teacher-flat-detail-percent { border-radius: 999px; background: #007AFF; color: #fff; font-size: 0.78rem; font-weight: 740; padding: 0.18rem 0.55rem; }
+.teacher-flat-detail-stats dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0.4rem; margin: 0; }
+.teacher-flat-detail-stats dl div { background: #fff; border-radius: 12px; padding: 0.45rem 0.35rem; text-align: center; }
+.teacher-flat-detail-stats dt { font-size: 0.68rem; color: var(--teacher-faint); font-weight: 650; }
+.teacher-flat-detail-stats dd { margin: 0.1rem 0 0; font-size: 1.05rem; font-weight: 740; }
+.teacher-flat-detail-stats p { margin: 0.65rem 0 0; font-size: 0.78rem; color: var(--teacher-muted); font-weight: 650; }
+.teacher-flat-detail-fields a { color: #007AFF; text-decoration: none; }
 .teacher-flat-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
 .teacher-flat-modal-head h2 { margin: 0; font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; }
 .teacher-flat-modal-close { width: 2.25rem; height: 2.25rem; display: grid; place-items: center; border-radius: 999px; background: #EEF3FA; color: var(--teacher-ink); }

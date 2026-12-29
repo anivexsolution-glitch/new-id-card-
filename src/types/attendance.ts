@@ -254,6 +254,12 @@ export interface TeacherRosterEntry {
   fatherName: string;
   motherName: string;
   contactNumber: string;
+  dob?: string;
+  bloodGroup?: string;
+  address?: string;
+  emergencyContact?: string;
+  session?: string;
+  admissionNo?: string;
 }
 
 /**

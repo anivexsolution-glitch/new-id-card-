@@ -107,7 +107,7 @@ try {
  assert.equal(await t.getByText(/Allow scan on holiday/).count(),0);
  assert.equal(await t.locator('input[type=date]').first().getAttribute('readonly'),'');
  await capture(t,'03-teacher-scanner-mobile');
- {const startCam=t.getByRole('button',{name:'Start Camera',exact:true}); if(await startCam.count()) await startCam.click(); else await t.getByRole('button',{name:'Stop Camera',exact:true}).waitFor();}
+ {const stopCam=t.getByRole('button',{name:'Stop Camera',exact:true}); try{await stopCam.waitFor({timeout:4000});}catch{await t.getByRole('button',{name:'Start Camera',exact:true}).click(); await stopCam.waitFor();}}
  let cameraRecord;
  for(let n=0;n<60;n++){const records=await db.collection('users/qa_school_a/attendanceRecords').get();cameraRecord=records.docs.find(x=>x.data().studentId==='qa_student'&&x.data().source==='qr_camera');if(cameraRecord)break;await new Promise(r=>setTimeout(r,300));}
  assert.ok(cameraRecord,'valid virtual-camera QR did not persist in Firestore');

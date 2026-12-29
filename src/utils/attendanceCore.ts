@@ -83,7 +83,10 @@ export function normalizeClassSlug(classKey: string): string {
 
 export function makeRecordId(dateKey: string, studentId: string): string {
   const compactDate = String(dateKey).replace(/-/g, '').slice(0, 8);
-  const safeStudent = sanitizeAttDocId(studentId, 'std').slice(0, 80);
+  const raw = String(studentId || '').trim();
+  // Teacher QR rules require recordId == att_<YYYYMMDD>_<studentId>. Keep a
+  // valid student id unchanged so the written path matches that contract.
+  const safeStudent = /^[A-Za-z0-9_-]{1,80}$/.test(raw) ? raw : sanitizeAttDocId(raw, 'std').slice(0, 80);
   return `att_${compactDate}_${safeStudent}`;
 }
 
@@ -327,6 +330,12 @@ export function projectStudentForTeacher(
     fatherName: String(student.fatherName || '').trim().slice(0, 140),
     motherName: String(student.motherName || '').trim().slice(0, 140),
     contactNumber: String(student.contactNumber || '').trim().slice(0, 40),
+    dob: String(student.dob || '').trim().slice(0, 32),
+    bloodGroup: String(student.bloodGroup || '').trim().slice(0, 16),
+    address: String(student.address || '').trim().slice(0, 240),
+    emergencyContact: String(student.emergencyContact || '').trim().slice(0, 40),
+    session: String(student.session || '').trim().slice(0, 40),
+    admissionNo: String(student.idCardNumber || student.id || '').trim().slice(0, 64),
   };
 }
 
@@ -380,10 +389,12 @@ export function rosterEntryToStudent(entry: TeacherRosterEntry): Student {
     fatherName: entry.fatherName || '',
     motherName: entry.motherName || '',
     contactNumber: entry.contactNumber || '',
-    dob: '',
-    address: '',
+    dob: entry.dob || '',
+    address: entry.address || '',
+    bloodGroup: entry.bloodGroup || '',
+    emergencyContact: entry.emergencyContact || '',
     conveyance: 'No',
-    session: '',
+    session: entry.session || '',
     rollNo: entry.rollNo,
     classGrade: entry.classKey,
     photoUrl: entry.photoUrl,
@@ -798,10 +809,14 @@ export function createAttendanceEngine(
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')) {
-          return failScan('CROSS_TENANT_DENIED', 'Access denied by school isolation rules.');
-        }
-        return failScan('STORAGE_ERROR', `Could not record attendance: ${msg}`);
+        const code =
+          typeof err === 'object' && err && 'code' in err
+            ? String((err as { code?: string }).code || '')
+            : msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')
+              ? 'permission-denied'
+              : 'error';
+        const step = params.operator.role === 'teacher' ? 'proof/record' : 'record';
+        return failScan('STORAGE_ERROR', `Could not record attendance [${code} · ${step}]. ${msg.replace(/\s+/g, ' ').trim().slice(0, 120)}`);
       }
     },
 

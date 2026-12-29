@@ -103,6 +103,9 @@ public final class MainActivity extends Activity {
         settings.setGeolocationEnabled(false);
         settings.setMediaPlaybackRequiresUserGesture(false); // Camera preview is muted and starts only from explicit user tap.
         settings.setSafeBrowsingEnabled(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
         WebView.setWebContentsDebuggingEnabled(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
 

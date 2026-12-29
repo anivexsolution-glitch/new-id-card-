@@ -1466,7 +1466,7 @@ export default function App() {
 
   const currentOperatorContext: AttendanceOperatorContext = {
     uid: authUser?.uid || '',
-    email: authUser?.email || authUser?.phoneNumber || 'owner@school',
+    email: auth.currentUser?.email || authUser?.email || authUser?.phoneNumber || 'owner@school',
     role: currentOperatorRole,
     emailVerified: Boolean(authUser?.emailVerified),
     assignedClassSlugs: isTeacherPortal ? assignedClassSlugs : undefined,

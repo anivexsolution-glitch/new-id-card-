@@ -21,6 +21,12 @@ import type {
   AttendanceScanResult,
 } from '../../types/attendance';
 import { getLocalDateKey, isWorkingDay } from '../../utils/attendanceCore';
+import {
+  createQrScanGate,
+  playScanFeedback,
+  resumeScanAudio,
+  scanFeedbackKind,
+} from '../../utils/attendanceScanFeedback';
 import { hasValidStudentPhoto } from '../../utils/photoUtils';
 
 interface AttendanceScannerPanelProps {
@@ -39,9 +45,9 @@ interface AttendanceScannerPanelProps {
   }) => Promise<AttendanceScanResult>;
 }
 
-const SCAN_DEBOUNCE_MS = 900;
-const SCAN_RESCAN_MS = 480;
 const DECODE_MAX_WIDTH = 640;
+const BANNER_HIDE_MS = 4200;
+const NON_CAMERA_COOLDOWN_MS = 4000;
 
 type BarcodeDetectorLike = {
   detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
@@ -57,27 +63,15 @@ function createQrDetector(): BarcodeDetectorLike | null {
   }
 }
 
-function playScanTone(ok: boolean) {
-  try {
-    const ctx = new AudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = ok ? 880 : 220;
-    gain.gain.value = 0.05;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.09);
-    osc.onended = () => void ctx.close();
-  } catch {
-    // Audio feedback is optional.
+function duplicateBannerDetail(result: Extract<AttendanceScanResult, { ok: false }>): string {
+  const recorded = result.existingRecord;
+  if (recorded?.markedTimeLocal) {
+    const status = String(recorded.status || '').toUpperCase();
+    return status
+      ? `Already marked ${status} at ${recorded.markedTimeLocal}`
+      : `Already marked at ${recorded.markedTimeLocal}`;
   }
-  try {
-    navigator.vibrate?.(ok ? 35 : [40, 40, 40]);
-  } catch {
-    // Haptics are optional.
-  }
+  return result.message;
 }
 
 export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
@@ -109,11 +103,13 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const cameraRequestVersion = useRef(0);
   const rafRef = useRef<number | null>(null);
-  const lastDecodedRef = useRef<{ payload: string; at: number }>({ payload: '', at: 0 });
+  const scanGateRef = useRef(createQrScanGate());
+  const lastAcceptedAtRef = useRef<Map<string, number>>(new Map());
   const inFlightPayloadsRef = useRef<Set<string>>(new Set());
   const detectorRef = useRef<BarcodeDetectorLike | null>(null);
   const decodeBusyRef = useRef(false);
   const frameCountRef = useRef(0);
+  const bannerTimerRef = useRef<number | null>(null);
 
   // Input channels
   const [usbInput, setUsbInput] = useState<string>('');
@@ -121,6 +117,25 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
   const [imageStatus, setImageStatus] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [lastResult, setLastResult] = useState<AttendanceScanResult | null>(null);
+  const [scanBanner, setScanBanner] = useState<AttendanceScanResult | null>(null);
+
+  const clearBannerTimer = useCallback(() => {
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = null;
+    }
+  }, []);
+
+  const showScanBanner = useCallback((result: AttendanceScanResult) => {
+    clearBannerTimer();
+    setScanBanner(result);
+    bannerTimerRef.current = window.setTimeout(() => {
+      setScanBanner(null);
+      bannerTimerRef.current = null;
+    }, BANNER_HIDE_MS);
+  }, [clearBannerTimer]);
+
+  useEffect(() => () => clearBannerTimer(), [clearBannerTimer]);
 
   const dayInfo = useMemo(
     () => isWorkingDay(selectedDateKey, config),
@@ -177,14 +192,21 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
       const cleaned = rawPayload.trim();
       if (!cleaned) return;
       if (inFlightPayloadsRef.current.has(cleaned)) return;
+      if (source !== 'qr_camera') {
+        const lastAt = lastAcceptedAtRef.current.get(cleaned) || 0;
+        if (lastAt && Date.now() - lastAt < NON_CAMERA_COOLDOWN_MS) return;
+        lastAcceptedAtRef.current.set(cleaned, Date.now());
+      }
 
       inFlightPayloadsRef.current.add(cleaned);
       setIsProcessing(true);
-      setLastResult({
-        ok: false,
-        code: 'STORAGE_ERROR',
-        message: 'QR detected. Marking attendance…',
-      });
+      if (!cameraOnly) {
+        setLastResult({
+          ok: false,
+          code: 'STORAGE_ERROR',
+          message: 'QR detected. Marking attendance…',
+        });
+      }
       try {
         const result = await onScanPayload({
           rawPayload: cleaned,
@@ -193,23 +215,29 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
           allowHolidayOverride: !cameraOnly && allowHolidayOverride,
         });
         setLastResult(result);
-        playScanTone(result.ok);
+        if (cameraOnly) {
+          showScanBanner(result);
+        }
+        playScanFeedback(scanFeedbackKind(result));
       } catch (err) {
-        setLastResult({
+        const failed: AttendanceScanResult = {
           ok: false,
           code: 'STORAGE_ERROR',
           message: err instanceof Error ? err.message : 'Attendance could not be saved. Check your connection and try again.',
-        });
-        playScanTone(false);
+        };
+        setLastResult(failed);
+        if (cameraOnly) showScanBanner(failed);
+        playScanFeedback('error');
       } finally {
         inFlightPayloadsRef.current.delete(cleaned);
         setIsProcessing(inFlightPayloadsRef.current.size > 0);
       }
     },
-    [allowHolidayOverride, cameraOnly, onScanPayload, selectedDateKey]
+    [allowHolidayOverride, cameraOnly, onScanPayload, selectedDateKey, showScanBanner]
   );
 
   const startCamera = useCallback(async () => {
+    void resumeScanAudio();
     setCameraError('');
     setCameraStarting(true);
     const version = ++cameraRequestVersion.current;
@@ -273,14 +301,16 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
     const acceptPayload = (payload: string) => {
       const now = Date.now();
+      const decision = scanGateRef.current.shouldAccept(payload, now);
+      scanGateRef.current.noteVisible(payload, now);
       if (inFlightPayloadsRef.current.has(payload)) return;
-      const samePayload = payload === lastDecodedRef.current.payload;
-      const elapsed = now - lastDecodedRef.current.at;
-      // Keep a short hold window so one presentation does not double-write,
-      // then re-submit promptly so an already-marked student shows the red banner.
-      if (samePayload && elapsed < (lastDecodedRef.current.at > 0 ? SCAN_RESCAN_MS : SCAN_DEBOUNCE_MS)) return;
-      lastDecodedRef.current = { payload, at: now };
+      if (!decision.accept) return;
+      scanGateRef.current.markAccepted(payload, now);
       void submitScan(payload, 'qr_camera');
+    };
+
+    const noteEmptyFrame = () => {
+      scanGateRef.current.noteEmpty(Date.now());
     };
 
     const decodeWithJsQr = (video: HTMLVideoElement, canvas: HTMLCanvasElement) => {
@@ -303,6 +333,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
         inversionAttempts: frameCountRef.current % 5 === 0 ? 'attemptBoth' : 'dontInvert',
       });
       if (decoded?.data) acceptPayload(decoded.data);
+      else noteEmptyFrame();
     };
 
     const tick = () => {
@@ -404,7 +435,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
 
   if (cameraOnly) {
     return (
-      <div className="teacher-scanner attendance-scanner">
+      <div className="teacher-scanner attendance-scanner" onPointerDown={() => void resumeScanAudio()}>
         <input type="date" value={selectedDateKey} readOnly className="teacher-scanner-stop" aria-hidden="true" tabIndex={-1} />
         {cameraActive ? (
           <video ref={videoRef} playsInline muted className="teacher-scanner-video" />
@@ -437,32 +468,32 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
             {cameraActive && <div className="teacher-scanner-line" />}
           </div>
         </div>
-        {lastResult?.ok && lastResult.student && (
+        {scanBanner?.ok && scanBanner.student && (
           <div className="teacher-scanner-banner teacher-scanner-banner-success" role="status">
             <span className="teacher-scanner-banner-icon" aria-hidden="true">✓</span>
             <div>
-              <strong>{lastResult.status === 'late' ? 'Marked Late' : 'Marked Present'} · {lastResult.student.name} (Roll {lastResult.student.rollNo || '—'})</strong>
+              <strong>{scanBanner.status === 'late' ? 'Marked Late' : 'Marked Present'} · {scanBanner.student.name} (Roll {scanBanner.student.rollNo || '—'})</strong>
               <small>{scannedToday} of {students.length} scanned</small>
             </div>
           </div>
         )}
-        {lastResult && !lastResult.ok && lastResult.code === 'DUPLICATE_SCAN' && (
+        {scanBanner && !scanBanner.ok && scanBanner.code === 'DUPLICATE_SCAN' && (
           <div className="teacher-scanner-banner teacher-scanner-banner-duplicate" role="alert">
             <span className="teacher-scanner-banner-icon" aria-hidden="true">!</span>
             <div>
               <strong>
                 Already marked today
-                {lastResult.student ? ` · ${lastResult.student.name} (Roll ${lastResult.student.rollNo || '—'})` : ''}
+                {scanBanner.student ? ` · ${scanBanner.student.name} (Roll ${scanBanner.student.rollNo || '—'})` : ''}
               </strong>
-              <small>{lastResult.message}</small>
+              <small>{duplicateBannerDetail(scanBanner)}</small>
             </div>
           </div>
         )}
-        {lastResult && !lastResult.ok && lastResult.code !== 'DUPLICATE_SCAN' && lastResult.message !== 'QR detected. Marking attendance…' && (
+        {scanBanner && !scanBanner.ok && scanBanner.code !== 'DUPLICATE_SCAN' && scanBanner.message !== 'QR detected. Marking attendance…' && (
           <div className="teacher-scanner-banner teacher-scanner-banner-error" role="alert">
             <span className="teacher-scanner-banner-icon" aria-hidden="true">!</span>
             <div>
-              <strong>{lastResult.message}</strong>
+              <strong>{scanBanner.message}</strong>
             </div>
           </div>
         )}

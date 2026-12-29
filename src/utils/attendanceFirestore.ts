@@ -18,7 +18,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { Student } from '../types';
 import type {
   AttendanceAuditLog,
@@ -575,8 +575,8 @@ export function createFirestoreTeacherAttendanceAdapter(
                   markedAtIso: record.markedAtIso,
                   markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
                   markedByUid: record.markedByUid,
-                  markedByEmail: String(record.markedByEmail || '').slice(0, 254),
-                  note: String(record.note || '').slice(0, 240),
+                  markedByEmail: String(auth.currentUser?.email || record.markedByEmail || '').slice(0, 254),
+                  note: '',
                   isCorrected: false,
                   correctionCount: 0,
                   createdAt: serverTimestamp(),

@@ -799,7 +799,7 @@ export function createAttendanceEngine(
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')) {
-          return failScan('CROSS_TENANT_DENIED', 'Access denied by school isolation rules.');
+          return failScan('STORAGE_ERROR', 'Could not record attendance. Check your connection and try again.');
         }
         return failScan('STORAGE_ERROR', `Could not record attendance: ${msg}`);
       }

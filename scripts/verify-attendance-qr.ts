@@ -33,6 +33,11 @@ import {
   registerAttendanceQrMarkedHook,
 } from '../src/utils/attendanceMarkedHook';
 import { CR80Card } from '../src/components/cards/CR80Card';
+import {
+  SAME_TOKEN_COOLDOWN_MS,
+  TOKEN_LEAVE_FRAME_MS,
+  createQrScanGate,
+} from '../src/utils/attendanceScanFeedback';
 import { DEFAULT_SCHOOL_SETTINGS, DEMO_STUDENTS, TEMPLATE_REGISTRY } from '../src/constants/initialData';
 import type { SchoolSettings, Student } from '../src/types';
 
@@ -631,6 +636,31 @@ async function main() {
   );
   unregister();
   assert.deepEqual(markedEvents, ['syn_std_001:9876543210:present:08:40:00']);
+
+  const gate = createQrScanGate();
+  const tokenA = 'ANIVEX:ATTENDANCE:1:' + 'A'.repeat(43);
+  const tokenB = 'ANIVEX:ATTENDANCE:1:' + 'B'.repeat(43);
+  const t0 = 1_000_000;
+  assert.equal(gate.shouldAccept(tokenA, t0).accept, true, 'first scan of a token is accepted');
+  gate.noteVisible(tokenA, t0);
+  gate.markAccepted(tokenA, t0);
+  gate.noteVisible(tokenA, t0 + 900);
+  assert.equal(gate.shouldAccept(tokenA, t0 + 900).accept, false, 'same token is ignored during cooldown');
+  gate.noteVisible(tokenA, t0 + 2500);
+  assert.equal(gate.shouldAccept(tokenA, t0 + 2500).accept, false, 'holding the same card never re-triggers');
+  assert.equal(gate.shouldAccept(tokenB, t0 + 2500).accept, true, 'a different student QR is accepted instantly');
+  gate.noteVisible(tokenA, t0 + 2600);
+  gate.noteEmpty(t0 + 2600 + TOKEN_LEAVE_FRAME_MS);
+  assert.equal(
+    gate.shouldAccept(tokenA, t0 + SAME_TOKEN_COOLDOWN_MS - 1).accept,
+    false,
+    'same token stays blocked until the 4s cooldown elapses'
+  );
+  assert.equal(
+    gate.shouldAccept(tokenA, t0 + SAME_TOKEN_COOLDOWN_MS + TOKEN_LEAVE_FRAME_MS).accept,
+    true,
+    'same token can be scanned again after leaving the frame and waiting 4s'
+  );
 
   const matrix = buildAttendanceQrMatrix(sampleToken);
   console.log(

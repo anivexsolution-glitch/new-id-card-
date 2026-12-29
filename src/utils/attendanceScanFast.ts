@@ -1,5 +1,5 @@
 import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import type { Student } from '../types';
 import type {
   AttendanceConfig,
@@ -25,7 +25,6 @@ import {
   isWorkingDay,
   makeAuditId,
   makeRecordId,
-  makeSessionId,
   normalizeClassSlug,
   parseClassSection,
   rosterEntryToStudent,
@@ -87,6 +86,41 @@ function findAdminStudentByToken(students: ReadonlyArray<Student>, token: string
   return students.find((student) => student.attendanceToken === token) || null;
 }
 
+function signedInEmail(fallback: string): string {
+  return String(auth.currentUser?.email || fallback || '').slice(0, 254);
+}
+
+function duplicateMessage(record: { status?: string; markedTimeLocal?: string } | null | undefined): string {
+  const status = String(record?.status || '').trim().toUpperCase();
+  const time = String(record?.markedTimeLocal || '').trim();
+  if (status && time) return `Already marked ${status} at ${time}. Duplicate scan ignored.`;
+  if (time) return `Already marked at ${time}. Duplicate scan ignored.`;
+  return 'Already marked today. Duplicate scan ignored.';
+}
+
+function recordFromSnap(id: string, data: Record<string, unknown>): AttendanceRecord {
+  return {
+    id,
+    ownerId: String(data.ownerId || ''),
+    studentId: String(data.studentId || ''),
+    sessionId: String(data.sessionId || ''),
+    dateKey: String(data.dateKey || ''),
+    classSlug: String(data.classSlug || ''),
+    classKey: String(data.classKey || ''),
+    className: String(data.className || ''),
+    section: String(data.section || ''),
+    status: (data.status as AttendanceRecord['status']) || 'present',
+    source: (data.source as AttendanceRecord['source']) || 'qr_camera',
+    markedAtIso: String(data.markedAtIso || ''),
+    markedTimeLocal: String(data.markedTimeLocal || ''),
+    markedByUid: String(data.markedByUid || ''),
+    markedByEmail: String(data.markedByEmail || ''),
+    note: String(data.note || ''),
+    isCorrected: Boolean(data.isCorrected),
+    correctionCount: Number(data.correctionCount || 0),
+  };
+}
+
 export interface FastScanPrepareInput {
   ownerId: string;
   operator: AttendanceOperatorContext;
@@ -144,6 +178,7 @@ export async function prepareFastQrAttendanceScan(
   }
 
   let student: Student | null = null;
+  let teacherClassSlug = '';
   if (input.teacherMode) {
     const tokenEntry = await lookupTeacherToken(parsed.value.token);
     if (!tokenEntry) return fail('TOKEN_NOT_FOUND', 'Unknown QR card token. Not registered in this school.');
@@ -156,6 +191,7 @@ export async function prepareFastQrAttendanceScan(
     const rosterRow = (input.teacherRoster || []).find((row) => row.studentId === tokenEntry.studentId);
     if (!rosterRow) return fail('STUDENT_NOT_FOUND', 'Linked student record could not be found.');
     student = rosterEntryToStudent(rosterRow);
+    teacherClassSlug = String(rosterRow.classSlug || tokenEntry.classSlug || '').trim();
   } else {
     student = findAdminStudentByToken(input.students, parsed.value.token);
     if (!student) {
@@ -191,7 +227,7 @@ export async function prepareFastQrAttendanceScan(
   }
 
   const { classKey, className, section } = parseClassSection(student.classGrade);
-  const classSlug = normalizeClassSlug(classKey);
+  const classSlug = teacherClassSlug || normalizeClassSlug(classKey);
   if (
     input.operator.role === 'teacher' &&
     input.operator.assignedClassSlugs !== undefined &&
@@ -200,7 +236,7 @@ export async function prepareFastQrAttendanceScan(
     return fail('FORBIDDEN_ROLE', `Access denied: You are not assigned as class teacher for ${classKey}.`);
   }
 
-  const sessionId = makeSessionId(dateKey, classKey);
+  const sessionId = `ses_${dateKey.replace(/-/g, '').slice(0, 8)}_${classSlug}`;
   const recordId = makeRecordId(dateKey, student.id);
   const existingRecord = input.records.find((record) => record.id === recordId) || null;
   const existingSession = input.sessions.find((session) => session.id === sessionId) || null;
@@ -238,7 +274,7 @@ export async function prepareFastQrAttendanceScan(
     markedAtIso: nowIso,
     markedTimeLocal: localHHMMSS,
     markedByUid: input.operator.uid,
-    markedByEmail: input.operator.email,
+    markedByEmail: signedInEmail(input.operator.email),
     note: dayInfo.isHoliday ? `Holiday override: ${dayInfo.reason}` : '',
     isCorrected: false,
     correctionCount: 0,
@@ -283,15 +319,21 @@ export async function prepareFastQrAttendanceScan(
   };
 
   const persist = async (): Promise<AttendanceScanResult> => {
+    const recordRef = doc(db, 'users', ownerId, 'attendanceRecords', record.id);
+    const sessionRef = doc(db, 'users', ownerId, 'attendanceSessions', session.id);
     try {
-      const recordRef = doc(db, 'users', ownerId, 'attendanceRecords', record.id);
-      const sessionRef = doc(db, 'users', ownerId, 'attendanceSessions', session.id);
-      const [recordSnap, sessionSnap] = await Promise.all([
-        getDoc(recordRef),
-        input.teacherMode ? Promise.resolve(null) : getDoc(sessionRef),
-      ]);
-      if (recordSnap.exists()) {
-        return fail('DUPLICATE_SCAN', 'Already marked. Duplicate scan ignored.', { student: summary });
+      let recordSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+      try {
+        recordSnap = await getDoc(recordRef);
+      } catch (readErr) {
+        // Teachers can be denied a missing-record read on some rule evaluations.
+        // Continue to the guarded create instead of treating that as tenant isolation.
+        if (!input.teacherMode) throw readErr;
+      }
+      const sessionSnap = input.teacherMode ? null : await getDoc(sessionRef);
+      if (recordSnap?.exists()) {
+        const existing = recordFromSnap(record.id, recordSnap.data() as Record<string, unknown>);
+        return fail('DUPLICATE_SCAN', duplicateMessage(existing), { existingRecord: existing, student: summary });
       }
       if (sessionSnap && sessionSnap.exists() && String((sessionSnap.data() as Record<string, unknown>).status || '') === 'finalized') {
         return fail(
@@ -322,7 +364,7 @@ export async function prepareFastQrAttendanceScan(
           markedAtIso: record.markedAtIso,
           markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
           markedByUid: record.markedByUid,
-          markedByEmail: String(record.markedByEmail || '').slice(0, 254),
+          markedByEmail: signedInEmail(record.markedByEmail),
           note: '',
           isCorrected: false,
           correctionCount: 0,
@@ -410,7 +452,7 @@ export async function prepareFastQrAttendanceScan(
         newStatus: punctuality,
         reason: `QR scan (${input.source}) at ${localHHMMSS} ${config.timezone}`.slice(0, 240),
         actorUid: input.operator.uid,
-        actorEmail: String(input.operator.email || '').slice(0, 254),
+        actorEmail: signedInEmail(input.operator.email),
         actorRole: input.teacherMode ? 'teacher' : input.operator.role,
         source: input.source,
         occurredAtIso: nowIso,
@@ -424,14 +466,19 @@ export async function prepareFastQrAttendanceScan(
       const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: string }).code || '') : '';
       const msg = err instanceof Error ? err.message : String(err);
       if (code === 'already-exists' || /already exists/i.test(msg)) {
-        return fail(
-          'DUPLICATE_SCAN',
-          'Already marked. Duplicate scan ignored.',
-          { student: summary }
-        );
+        return fail('DUPLICATE_SCAN', duplicateMessage(record), { existingRecord: record, student: summary });
       }
       if (code === 'permission-denied' || /permission/i.test(msg) || /insufficient/i.test(msg)) {
-        return fail('CROSS_TENANT_DENIED', 'Access denied by school isolation rules.');
+        try {
+          const existingSnap = await getDoc(recordRef);
+          if (existingSnap.exists()) {
+            const existing = recordFromSnap(record.id, existingSnap.data() as Record<string, unknown>);
+            return fail('DUPLICATE_SCAN', duplicateMessage(existing), { existingRecord: existing, student: summary });
+          }
+        } catch {
+          // Fall through to a save error rather than a tenant-isolation label.
+        }
+        return fail('STORAGE_ERROR', 'Could not record attendance. Check your connection and try again.');
       }
       return fail('STORAGE_ERROR', `Could not record attendance: ${msg}`);
     }

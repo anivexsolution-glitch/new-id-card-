@@ -253,6 +253,29 @@ try {
  check('School admin can save Parent WhatsApp ON/OFF and present-only mode');
  await p.getByRole('heading',{name:'WhatsApp Notifications',exact:true}).waitFor({state:'visible',timeout:20000});
  check('Super Admin dashboard shows WhatsApp Notifications overview');
+ await a.setViewportSize({width:1280,height:850});
+ await a.getByRole('navigation',{name:'Primary Sidebar Navigation'}).getByRole('button',{name:'Reports & CSV',exact:true}).click();
+ await wait(a.getByRole('heading',{name:'Attendance Reports',exact:true}));
+ await a.getByRole('button',{name:'Monthly Student',exact:true}).click();
+ await a.getByLabel('Report month').fill(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7));
+ await a.evaluate(()=>{window.print=()=>{};});
+ await a.getByRole('button',{name:'Download Attendance Matrix',exact:true}).click();
+ await wait(a.getByRole('dialog',{name:'Attendance Matrix preview'}));
+ const adminMatrixHtml=await a.locator('iframe[title="Attendance Matrix preview"]').getAttribute('srcdoc');
+ assert.match(adminMatrixHtml||'',/@page \{ size: A4 landscape; margin: 8mm; \}/);
+ assert.match(adminMatrixHtml||'',/MONTHLY ATTENDANCE MATRIX/);
+ assert.match(adminMatrixHtml||'',/Daily Present Count/);
+ assert.match(adminMatrixHtml||'',/P = Present · L = Late · A = Absent · Lv = Leave · S = Sunday\/Off · H = Holiday/);
+ assert.match(adminMatrixHtml||'',/Principal Signature/);
+ if(screenshotDir){
+   const preview=await a.context().newPage();
+   await preview.setViewportSize({width:1123,height:794});
+   await preview.setContent(adminMatrixHtml||'',{waitUntil:'load'});
+   await preview.screenshot({path:join(screenshotDir,'attendance_matrix_preview.png'),fullPage:true});
+   await preview.close();
+ }
+ await a.getByRole('button',{name:'Close',exact:true}).click();
+ check('School admin Attendance Matrix button generates a Landscape A4 monthly register');
  await teacherNav.getByRole('button',{name:reportNavLabel,exact:true}).click();
  await t.getByRole('button',{name:'Daily Student',exact:true}).click();
  if(androidMode){
@@ -263,6 +286,18 @@ try {
    const [csv]=await Promise.all([t.waitForEvent('download'),t.getByRole('button',{name:'Export CSV',exact:true}).click()]);
    assert.match(csv.suggestedFilename(),/attendance_daily_students/);
  }
+ await t.evaluate(()=>{window.print=()=>{};});
+ await t.getByRole('button',{name:'Download Attendance Matrix',exact:true}).click();
+ const teacherMatrix=t.frameLocator('iframe[title="Attendance Matrix preview"]');
+ await wait(t.getByRole('dialog',{name:'Attendance Matrix preview'}));
+ await wait(teacherMatrix.getByText('MONTHLY ATTENDANCE MATRIX',{exact:false}));
+ const teacherMatrixHtml=await t.locator('iframe[title="Attendance Matrix preview"]').getAttribute('srcdoc');
+ assert.match(teacherMatrixHtml||'',/@page \{ size: A4 landscape; margin: 8mm; \}/);
+ assert.match(teacherMatrixHtml||'',/Daily Present Count/);
+ assert.match(teacherMatrixHtml||'',/Class Teacher Signature/);
+ assert.match(teacherMatrixHtml||'',/ScholarCard Pro · Official Attendance Register/);
+ await t.getByRole('button',{name:'Close',exact:true}).click();
+ check(androidMode?'Android teacher Attendance Matrix print sheet is generated':'Teacher Attendance Matrix print sheet is generated');
  for(const width of [360,390,430]){
    await t.setViewportSize({width,height:844});
    await t.getByRole('button',{name:'Daily',exact:true}).click();

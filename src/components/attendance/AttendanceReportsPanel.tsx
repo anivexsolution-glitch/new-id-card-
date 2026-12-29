@@ -16,6 +16,12 @@ import {
   getLocalDateKey,
   parseClassSection,
 } from '../../utils/attendanceCore';
+import {
+  buildMonthlyAttendanceMatrix,
+  formatAttendanceMatrixMonthLabel,
+  renderAttendanceMatrixHtml,
+} from '../../utils/attendanceMatrix';
+import { printAttendanceMatrixHtml } from '../../utils/attendanceMatrixPrint';
 import { TeacherClassReportCards, TeacherStudentReportCards } from './TeacherReportCards';
 import { TeacherStudentDetailModal } from './TeacherStudentDetailModal';
 
@@ -60,6 +66,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [matrixHtml, setMatrixHtml] = useState<string>('');
 
   const classOptions = useMemo(() => {
     const set = new Set<string>();
@@ -192,6 +199,22 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
     window.setTimeout(cleanup, 1500);
   };
 
+  const handleDownloadAttendanceMatrix = () => {
+    const matrix = buildMonthlyAttendanceMatrix({
+      students,
+      records,
+      config,
+      yearMonth,
+      classKeyFilter: classFilter,
+      schoolName,
+      todayKey,
+    });
+    const html = renderAttendanceMatrixHtml(matrix);
+    const jobName = `Attendance Matrix ${formatAttendanceMatrixMonthLabel(yearMonth)}${classFilter !== 'ALL' ? ` ${classFilter}` : ''}`;
+    setMatrixHtml(html);
+    printAttendanceMatrixHtml(html, jobName);
+  };
+
   const isMonthly = reportTab === 'monthly_student' || reportTab === 'monthly_class';
   const byStudent = reportTab === 'daily_student' || reportTab === 'monthly_student';
   const summary = dailyClassRows[0];
@@ -246,24 +269,36 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
           </div>
           )}
 
-          {!TEACHER_ANDROID && <div className="attendance-report-exports grid grid-cols-2 w-full sm:w-auto sm:flex items-center gap-2 min-w-0">
+          <div className={'attendance-report-exports grid w-full sm:w-auto sm:flex items-center gap-2 min-w-0 ' + (TEACHER_ANDROID ? 'grid-cols-1' : 'grid-cols-2')}>
+            {!TEACHER_ANDROID && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-[#24364B] bg-white border border-[#E3E7EB] hover:bg-[#F5F6F7] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Report</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-[#24364B] bg-white border border-[#E3E7EB] hover:bg-[#F5F6F7] rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              onClick={handleDownloadAttendanceMatrix}
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-[#1E293B] hover:bg-[#334155] rounded-lg transition-colors whitespace-nowrap shrink-0 col-span-2 sm:col-span-1"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print Report</span>
+              <span>Download Attendance Matrix</span>
             </button>
-          </div>}
+          </div>
         </div>
 
         <div className="attendance-filters flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#E3E7EB]">
@@ -276,13 +311,25 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
               className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
             />
           ) : (
-            <input
-              type="date"
-              value={dateKey}
-              onChange={(e) => setDateKey(e.target.value)}
-              aria-label="Report date"
-              className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
-            />
+            <>
+              <input
+                type="date"
+                value={dateKey}
+                onChange={(e) => {
+                  setDateKey(e.target.value);
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setYearMonth(e.target.value.slice(0, 7));
+                }}
+                aria-label="Report date"
+                className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
+              />
+              <input
+                type="month"
+                value={yearMonth}
+                onChange={(e) => setYearMonth(e.target.value)}
+                aria-label="Attendance matrix month"
+                className="h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38] focus:outline-none focus:border-[#24364B]"
+              />
+            </>
           )}
 
           <select
@@ -556,6 +603,22 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
           today={todayKey}
           onClose={() => setSelectedStudent(null)}
         />
+      )}
+      {matrixHtml && (
+        <div className="attendance-matrix-preview no-print" role="dialog" aria-modal="true" aria-label="Attendance Matrix preview">
+          <div className="attendance-matrix-preview-bar">
+            <strong>Attendance Matrix (PDF / Print)</strong>
+            <div className="attendance-matrix-preview-actions">
+              <button type="button" onClick={() => printAttendanceMatrixHtml(matrixHtml, `Attendance Matrix ${formatAttendanceMatrixMonthLabel(yearMonth)}`)}>
+                Print / Save PDF
+              </button>
+              <button type="button" onClick={() => setMatrixHtml('')}>
+                Close
+              </button>
+            </div>
+          </div>
+          <iframe title="Attendance Matrix preview" className="attendance-matrix-preview-frame" srcDoc={matrixHtml} />
+        </div>
       )}
     </div>
   );

@@ -8,9 +8,13 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
@@ -60,13 +64,15 @@ import java.util.Map;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Secure local HTTPS origin for packaged assets, no JS bridge or external browser navigation. */
+/** Secure local HTTPS origin for packaged assets. Print uses a scoped JS bridge; no external browser navigation. */
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START = "https://" + HOST + "/index.html";
     private static final int CAMERA_REQUEST = 73;
     private static final int GOOGLE_SIGN_IN_REQUEST = 74;
+    private static final int MAX_PRINT_HTML_CHARS = 1_500_000;
     private WebView webView;
+    private WebView printWebView;
     private FrameLayout rootLayout;
     private PermissionRequest pendingCamera;
     private boolean googleSignInBusy;
@@ -90,6 +96,7 @@ public final class MainActivity extends Activity {
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         installGoogleSignInBridge();
         installThemeBridge();
+        webView.addJavascriptInterface(new AttendancePrintBridge(), "ScholarCardAndroidPrint");
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -188,6 +195,60 @@ public final class MainActivity extends Activity {
         setContentView(root);
         ViewCompat.requestApplyInsets(root);
         webView.loadUrl(START);
+    }
+
+    private final class AttendancePrintBridge {
+        @JavascriptInterface
+        public void printHtml(String html, String jobName) {
+            final String safeHtml = html == null ? "" : html;
+            final String safeJob = sanitizePrintJobName(jobName);
+            runOnUiThread(() -> printAttendanceHtml(safeHtml, safeJob));
+        }
+    }
+
+    private static String sanitizePrintJobName(String jobName) {
+        String cleaned = jobName == null ? "" : jobName.replaceAll("[^A-Za-z0-9 ._-]", " ").trim();
+        if (cleaned.isEmpty()) cleaned = "Attendance Matrix";
+        return cleaned.length() > 80 ? cleaned.substring(0, 80) : cleaned;
+    }
+
+    private void printAttendanceHtml(String html, String jobName) {
+        if (isFinishing() || isDestroyed() || !isCurrentTrustedPage()) return;
+        if (html.isEmpty() || html.length() > MAX_PRINT_HTML_CHARS) {
+            Toast.makeText(this, "Attendance Matrix could not be prepared for printing.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        destroyPrintWebView();
+        printWebView = new WebView(this);
+        WebSettings printSettings = printWebView.getSettings();
+        printSettings.setJavaScriptEnabled(false);
+        printSettings.setAllowFileAccess(false);
+        printSettings.setAllowContentAccess(false);
+        printWebView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (view != printWebView || isFinishing() || isDestroyed()) return;
+                PrintManager printManager = (PrintManager) getSystemService(PRINT_SERVICE);
+                if (printManager == null) {
+                    Toast.makeText(MainActivity.this, "Android print service is unavailable.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                PrintAttributes attributes = new PrintAttributes.Builder()
+                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
+                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                    .build();
+                printManager.print(jobName, adapter, attributes);
+            }
+        });
+        printWebView.loadDataWithBaseURL("https://" + HOST + "/", html, "text/html", "UTF-8", null);
+    }
+
+    private void destroyPrintWebView() {
+        if (printWebView != null) {
+            printWebView.stopLoading();
+            printWebView.destroy();
+            printWebView = null;
+        }
     }
 
     private void applyNativeTheme(boolean dark) {
@@ -553,6 +614,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (pendingCamera != null) { pendingCamera.deny(); pendingCamera = null; }
+        destroyPrintWebView();
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         super.onDestroy();
     }

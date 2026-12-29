@@ -471,6 +471,8 @@ html.teacher-text-scale {
 .teacher-sticky-a { color: #B91C1C; font-weight: 700; }
 .teacher-sticky-lv { color: #7C3AED; font-weight: 700; }
 .teacher-report-empty { margin: 0; padding: 1.4rem 0.4rem; text-align: center; color: var(--teacher-muted); }
+.teacher-reports .attendance-report-exports { width: 100%; }
+.teacher-reports .attendance-report-exports button { min-height: 2.3rem; }
 .teacher-reports .attendance-scroll-hint { display: none !important; }
 .teacher-reports { overflow-x: hidden; }
 .teacher-flat-shell { overflow: visible; }

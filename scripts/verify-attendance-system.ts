@@ -17,6 +17,7 @@ import {
   buildDailyStudentReport,
   buildMonthlyClassReport,
   buildMonthlyStudentReport,
+  listWorkingDateKeysInMonth,
   createAttendanceEngine,
   createDefaultAttendanceConfig,
   createInMemoryAttendanceAdapter,
@@ -34,6 +35,11 @@ import {
   isWorkingDay,
   FORGOT_ID_NOTE,
 } from '../src/utils/attendanceCore';
+import {
+  buildMonthlyAttendanceMatrix,
+  renderAttendanceMatrixHtml,
+} from '../src/utils/attendanceMatrix';
+import type { AttendanceRecord } from '../src/types/attendance';
 
 const SCHOOL_A = 'school_alpha_test';
 const SCHOOL_B = 'school_beta_test';
@@ -694,6 +700,115 @@ async function run() {
 
     const elapsedMs = Date.now() - start;
     console.log(`   -> 500-student load test completed in ${elapsedMs}ms (500 records, 10 finalized sessions, 500 simulated outbox entries)`);
+  });
+
+  await test('Monthly Attendance Matrix maps days 1-31, Sundays, holidays, P/L/A/Lv counts, daily present totals, and percent math', () => {
+    const cfg = createDefaultAttendanceConfig(SCHOOL_A);
+    cfg.holidays = [{ dateKey: '2026-12-25', label: 'Christmas' }];
+    const studentA = makeSyntheticStudent('mx_a', 'Matrix Student A', '8 - A', '01').student;
+    const studentB = makeSyntheticStudent('mx_b', 'Matrix Student B', '8 - A', '02').student;
+    const studentC = makeSyntheticStudent('mx_c', 'Other Class Student', '9 - B', '01').student;
+    const makeRecord = (
+      student: Student,
+      dateKey: string,
+      status: AttendanceRecord['status']
+    ): AttendanceRecord => ({
+      id: makeRecordId(dateKey, student.id),
+      ownerId: SCHOOL_A,
+      studentId: student.id,
+      sessionId: makeSessionId(dateKey, student.classGrade || '8 - A'),
+      dateKey,
+      classKey: student.classGrade || '8 - A',
+      className: '8',
+      section: 'A',
+      status,
+      source: 'manual',
+      markedAtIso: `${dateKey}T03:00:00.000Z`,
+      markedTimeLocal: '08:30:00',
+      markedByUid: 'uid_admin_a',
+      markedByEmail: 'admin@alpha.test',
+      note: '',
+      isCorrected: false,
+      correctionCount: 0,
+    });
+    const records: AttendanceRecord[] = [
+      makeRecord(studentA, '2026-12-01', 'present'),
+      makeRecord(studentA, '2026-12-02', 'late'),
+      makeRecord(studentA, '2026-12-03', 'absent'),
+      makeRecord(studentA, '2026-12-04', 'leave'),
+      makeRecord(studentB, '2026-12-01', 'present'),
+      makeRecord(studentB, '2026-12-02', 'present'),
+      makeRecord(studentC, '2026-12-01', 'late'),
+    ];
+    const matrix = buildMonthlyAttendanceMatrix({
+      students: [studentA, studentB, studentC],
+      records,
+      config: cfg,
+      yearMonth: '2026-12',
+      classKeyFilter: 'ALL',
+      schoolName: 'DIAMOND JUBILEE',
+      todayKey: '2026-12-10',
+      now: new Date('2026-12-10T06:30:00.000Z'),
+    });
+    assert.equal(matrix.sheets.length, 2);
+    const classA = matrix.sheets.find((sheet) => sheet.classKey === '8 - A');
+    const classB = matrix.sheets.find((sheet) => sheet.classKey === '9 - B');
+    assert.ok(classA && classB);
+    assert.equal(classA.days.length, 31);
+    assert.deepEqual(classA.days.map((day) => day.day), Array.from({ length: 31 }, (_, i) => i + 1));
+    assert.equal(classA.days[5].kind, 'off'); // 6 Dec 2026 is Sunday
+    assert.equal(classA.days[24].kind, 'holiday'); // 25 Dec Christmas
+    assert.equal(classA.workingDays, listWorkingDateKeysInMonth('2026-12', cfg).length);
+    const rowA = classA.students.find((row) => row.studentId === 'mx_a');
+    const rowB = classA.students.find((row) => row.studentId === 'mx_b');
+    assert.ok(rowA && rowB);
+    assert.equal(rowA.cells[0], 'P');
+    assert.equal(rowA.cells[1], 'L');
+    assert.equal(rowA.cells[2], 'A');
+    assert.equal(rowA.cells[3], 'Lv');
+    assert.equal(rowA.cells[5], 'S');
+    assert.equal(rowA.cells[24], 'H');
+    assert.equal(rowA.cells[10], '-'); // 11 Dec is after todayKey
+    assert.equal(rowB.cells[2], '-'); // unmarked working day
+    assert.equal(rowA.present, 1);
+    assert.equal(rowA.late, 1);
+    assert.equal(rowA.absent, 1);
+    assert.equal(rowA.leave, 1);
+    const denom = classA.workingDays - rowA.leave;
+    assert.equal(rowA.attendanceRatePct, Math.round(((rowA.present + rowA.late) / denom) * 1000) / 10);
+    const monthly = buildMonthlyStudentReport([studentA], records, '2026-12', cfg, '8 - A')[0];
+    assert.equal(rowA.present, monthly.present);
+    assert.equal(rowA.late, monthly.late);
+    assert.equal(rowA.absent, monthly.absent);
+    assert.equal(rowA.leave, monthly.leave);
+    assert.equal(rowA.attendanceRatePct, monthly.attendanceRatePct);
+    assert.equal(classA.dailyPresentCounts[0], 2);
+    assert.equal(classA.dailyPresentCounts[1], 2);
+    assert.equal(classA.dailyPresentCounts[5], 0);
+    assert.equal(classA.presentTotal, 3);
+    assert.equal(classA.lateTotal, 1);
+    const html = renderAttendanceMatrixHtml(matrix);
+    assert.match(html, /@page \{ size: A4 landscape; margin: 8mm; \}/);
+    assert.match(html, /MONTHLY ATTENDANCE MATRIX — DECEMBER 2026/);
+    assert.match(html, /ScholarCard Pro · Official Attendance Register/);
+    assert.match(html, /Daily Present Count/);
+    assert.match(html, /Class Teacher Signature/);
+    assert.match(html, /Principal Signature &amp; Seal/);
+    assert.match(html, /thead \{ display: table-header-group; \}/);
+    assert.match(html, /tr \{ break-inside: avoid; page-break-inside: avoid; \}/);
+    assert.match(html, /Class: 8 - A/);
+    assert.match(html, /Class: 9 - B/);
+    const feb = buildMonthlyAttendanceMatrix({
+      students: [studentA],
+      records: [],
+      config: cfg,
+      yearMonth: '2026-02',
+      classKeyFilter: '8 - A',
+      schoolName: 'DIAMOND JUBILEE',
+      todayKey: '2026-02-28',
+    });
+    assert.equal(feb.sheets[0].days.length, 28);
+    assert.equal(feb.sheets[0].days[27].day, 28);
   });
 
   console.log(`\nALL ${passed}/${passed} ATTENDANCE SYSTEM TESTS PASSED.`);

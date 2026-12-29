@@ -1,10 +1,11 @@
 import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck, ChevronRight, FileBarChart2, Lock, Search, Users, X } from 'lucide-react';
+import { CalendarCheck, ChevronRight, FileBarChart2, Lock, MessageCircle, Phone, Search, Users, X } from 'lucide-react';
 import type { Student } from '../../types';
-import type { AttendanceConfig, AttendanceRecord, AttendanceDisplayStatus } from '../../types/attendance';
-import { getLocalDateKey, isWorkingDay, parseClassSection } from '../../utils/attendanceCore';
+import type { AttendanceConfig, AttendanceFinalizeInput, AttendanceRecord, AttendanceDisplayStatus, AttendanceSession } from '../../types/attendance';
+import { attendanceDayStatusLabel, getLocalDateKey, isWorkingDay, makeSessionId, parseClassSection } from '../../utils/attendanceCore';
 import { hasValidStudentPhoto } from '../../utils/photoUtils';
+import { whatsappChatHref } from '../../utils/whatsappCore';
 import type { AttendanceSection } from './AttendanceWorkspaceView';
 
 interface TeacherFlatProps {
@@ -12,8 +13,11 @@ interface TeacherFlatProps {
   records: AttendanceRecord[];
   config: AttendanceConfig;
   assignedClasses: string[];
+  sessions: AttendanceSession[];
   activeSection: AttendanceSection;
   onSelectSection: (section: AttendanceSection) => void;
+  onFinalizeSession: (input: AttendanceFinalizeInput) => Promise<boolean>;
+  onForgotIdMark?: (studentId: string) => Promise<boolean>;
   schoolName?: string;
   userName?: string;
   onLogout?: () => void;
@@ -174,18 +178,18 @@ function StudentDetailModal({
     ? `${labels[stats.todayRecord.status]}${stats.todayRecord.markedTimeLocal ? ` at ${formatCheckInTime(stats.todayRecord.markedTimeLocal)}` : ''}`
     : 'Not scanned';
   const detailRows = [
-    ['Roll number', student.rollNo],
-    ['Student ID', student.idCardNumber || student.id],
-    ['Class / section', classLabel],
-    ['Father\'s name', student.fatherName],
-    ['Mother\'s name', student.motherName],
-    ['Mobile number', student.contactNumber, student.contactNumber ? `tel:${student.contactNumber.replace(/[^\d+]/g, '')}` : ''],
-    ['Date of birth', student.dob],
-    ['Blood group', student.bloodGroup],
-    ['Address', student.address],
-    ['Admission no.', student.idCardNumber],
-    ['Emergency contact', student.emergencyContact, student.emergencyContact ? `tel:${student.emergencyContact.replace(/[^\d+]/g, '')}` : ''],
-    ['Session', student.session],
+    ['Roll number', student.rollNo, '', ''],
+    ['Student ID', student.idCardNumber || student.id, '', ''],
+    ['Class / section', classLabel, '', ''],
+    ['Father\'s name', student.fatherName, '', ''],
+    ['Mother\'s name', student.motherName, '', ''],
+    ['Mobile number', student.contactNumber, student.contactNumber ? `tel:${student.contactNumber.replace(/[^\d+]/g, '')}` : '', whatsappChatHref(student.contactNumber) || ''],
+    ['Date of birth', student.dob, '', ''],
+    ['Blood group', student.bloodGroup, '', ''],
+    ['Address', student.address, '', ''],
+    ['Admission no.', student.idCardNumber, '', ''],
+    ['Emergency contact', student.emergencyContact, student.emergencyContact ? `tel:${student.emergencyContact.replace(/[^\d+]/g, '')}` : '', whatsappChatHref(student.emergencyContact || '') || ''],
+    ['Session', student.session, '', ''],
   ].filter((row) => String(row[1] || '').trim());
 
   return (
@@ -220,10 +224,26 @@ function StudentDetailModal({
             <p>Today · {todayStatus}</p>
           </section>
           <dl className="teacher-flat-detail-fields">
-            {detailRows.map(([label, value, href]) => (
+            {detailRows.map(([label, value, telHref, waHref]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{href ? <a href={href}>{value}</a> : value}</dd>
+                <dd>
+                  {telHref ? <a href={telHref}>{value}</a> : value}
+                  {(telHref || waHref) && (
+                    <span className="teacher-flat-contact-actions">
+                      {telHref && (
+                        <a className="teacher-flat-contact-btn" href={telHref} aria-label={`Call ${label}`}>
+                          <Phone size={14} aria-hidden="true" /> Call
+                        </a>
+                      )}
+                      {waHref && (
+                        <a className="teacher-flat-contact-btn teacher-flat-contact-wa" href={waHref} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp Chat ${label}`}>
+                          <MessageCircle size={14} aria-hidden="true" /> WhatsApp Chat
+                        </a>
+                      )}
+                    </span>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
@@ -271,8 +291,11 @@ export function TeacherFlatView({
   records,
   config,
   assignedClasses,
+  sessions,
   activeSection,
   onSelectSection,
+  onFinalizeSession,
+  onForgotIdMark,
   schoolName = 'School',
   userName = 'Teacher',
   onLogout,
@@ -289,12 +312,57 @@ export function TeacherFlatView({
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [showAccount, setShowAccount] = useState(false);
   const [fontScale, setFontScale] = useState(readStoredFontScale);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [finalizeBusy, setFinalizeBusy] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotQuery, setForgotQuery] = useState('');
+  const [forgotStudentId, setForgotStudentId] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotError, setForgotError] = useState('');
   const classLabel = assignedClasses.map(className).join(', ') || 'No assigned class';
   const currentRows = useMemo(() => makeRows(students, records, today), [students, records, today]);
   const historyRows = useMemo(() => makeRows(students, records, date).filter(({student}) =>
     classFilter === 'all' || parseClassSection(student.classGrade).classKey === classFilter), [students, records, date, classFilter]);
   const presentCount = currentRows.filter(row => attended(row.status)).length;
   const pendingCount = currentRows.filter(row => !attended(row.status)).length;
+  const presentOnlyCount = currentRows.filter(row => row.status === 'present').length;
+  const lateCount = currentRows.filter(row => row.status === 'late').length;
+  const unmarkedRows = currentRows.filter(row => row.status === 'not_marked');
+  const todaySessions = sessions.filter(session => session.dateKey === today);
+  const assignedClassKeys = assignedClasses.map(value => parseClassSection(value).classKey);
+  const finalizedToday = assignedClassKeys.length > 0 && assignedClassKeys.every(classKey =>
+    todaySessions.some(session => parseClassSection(session.classKey).classKey === classKey && session.status === 'finalized')
+    || todaySessions.some(session => session.id === makeSessionId(today, classKey) && session.status === 'finalized')
+  );
+  const canSubmitFinalize = dayInfo.isWorking && students.length > 0 && !finalizedToday;
+  const canForgotId = Boolean(onForgotIdMark) && dayInfo.isWorking && !finalizedToday && unmarkedRows.length > 0;
+  const forgotMatches = unmarkedRows.filter(({ student }) => {
+    const q = forgotQuery.trim().toLowerCase();
+    return !q || student.name.toLowerCase().includes(q) || (student.rollNo || '').toLowerCase().includes(q);
+  });
+  const selectedForgot = unmarkedRows.find((row) => row.student.id === forgotStudentId)?.student || null;
+  const openForgotId = (studentId = '') => {
+    setForgotQuery('');
+    setForgotStudentId(studentId);
+    setForgotError('');
+    setForgotOpen(true);
+  };
+  const submitForgotId = async () => {
+    if (!onForgotIdMark || !selectedForgot || forgotBusy) return;
+    setForgotBusy(true);
+    setForgotError('');
+    try {
+      const ok = await onForgotIdMark(selectedForgot.id);
+      if (ok) {
+        setForgotOpen(false);
+        setForgotStudentId('');
+      } else {
+        setForgotError('Could not mark this student. They may already be marked, or the class session is closed.');
+      }
+    } finally {
+      setForgotBusy(false);
+    }
+  };
   const historyPresent = historyRows.filter(row => attended(row.status)).length;
   const historyPending = historyRows.filter(row => !attended(row.status)).length;
   const filtered = historyRows.filter(row => {
@@ -350,7 +418,11 @@ export function TeacherFlatView({
                 <div>
                   <p className="teacher-flat-kicker">{classLabel}</p>
                   <h2>{students.length} {students.length === 1 ? 'student' : 'students'}</h2>
-                  <span className={'teacher-flat-day ' + (dayInfo.isWorking ? 'working' : '')}>{dayInfo.isWorking ? 'Working day' : dayInfo.reason}</span>
+                  <span className={'teacher-flat-day ' + (dayInfo.isWorking && !dayInfo.calendarType ? 'working' : '')}>{attendanceDayStatusLabel(dayInfo)}</span>
+                  {dayInfo.isHoliday && <p className="teacher-flat-calendar-banner" role="status">Holiday · {dayInfo.calendarLabel || dayInfo.reason}. Attendance is closed today.</p>}
+                  {(dayInfo.calendarType === 'exam' || dayInfo.calendarType === 'half_day') && (
+                    <p className="teacher-flat-calendar-banner exam" role="status">{dayInfo.calendarType === 'exam' ? 'Exam' : 'Half-Day'} · {dayInfo.calendarLabel}</p>
+                  )}
                 </div>
                 <ProgressRing value={presentCount} total={students.length} />
               </div>
@@ -362,6 +434,14 @@ export function TeacherFlatView({
               <p className="teacher-flat-scan-caption">{presentCount} of {students.length} {students.length === 1 ? 'student' : 'students'} scanned</p>
             </section>
             <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => onSelectSection('scanner')}>Scan Student QR →</button>
+            {canForgotId && (
+              <button type="button" className="teacher-flat-forgot" onClick={() => openForgotId()}>Forgot ID Card</button>
+            )}
+            {finalizedToday ? (
+              <p className="teacher-flat-finalized" role="status">Finalized</p>
+            ) : canSubmitFinalize ? (
+              <button type="button" className="teacher-flat-finalize" onClick={() => setReviewOpen(true)}>Submit / Finalize</button>
+            ) : null}
             <section className="teacher-flat-section">
               <div className="teacher-flat-heading-row">
                 <h2>Class Register</h2>
@@ -428,6 +508,117 @@ export function TeacherFlatView({
         })}
       </nav>
       {selectedStudent && <StudentDetailModal student={selectedStudent} records={records} today={today} onClose={() => setSelectedStudent(null)} />}
+      {forgotOpen && (
+        <div className="teacher-flat-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-forgot-id-title">
+          <button type="button" className="teacher-flat-modal-backdrop" aria-label="Close Forgot ID Card" disabled={forgotBusy} onClick={() => { if (!forgotBusy) setForgotOpen(false); }} />
+          <div className="teacher-flat-modal-card">
+            <div className="teacher-flat-modal-head">
+              <h2 id="teacher-forgot-id-title">Forgot ID Card</h2>
+              <button type="button" className="teacher-flat-modal-close" aria-label="Close" disabled={forgotBusy} onClick={() => setForgotOpen(false)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="teacher-flat-modal-body">
+              <p className="teacher-flat-review-copy">Search unmarked students in your assigned class. Present or Late is chosen from the school late cutoff, same as a QR scan.</p>
+              <div className="teacher-flat-search">
+                <Search size={18} aria-hidden="true" />
+                <input type="search" placeholder="Search name or roll no." aria-label="Search unmarked students" value={forgotQuery} onChange={(e) => setForgotQuery(e.target.value)} />
+              </div>
+              <ul className="teacher-flat-unmarked" aria-label="Unmarked students for Forgot ID Card">
+                {forgotMatches.length === 0 ? (
+                  <li className="teacher-flat-empty">No unmarked students match this search.</li>
+                ) : forgotMatches.map(({ student }) => (
+                  <li key={student.id}>
+                    <button type="button" className={'teacher-flat-forgot-pick' + (forgotStudentId === student.id ? ' selected' : '')} onClick={() => setForgotStudentId(student.id)}>
+                      <strong>{student.name}</strong>
+                      <span>Roll {student.rollNo || '—'}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {forgotError && <p className="teacher-flat-forgot-error" role="alert">{forgotError}</p>}
+            </div>
+            <button
+              type="button"
+              className="teacher-flat-finalize teacher-flat-finalize-confirm"
+              disabled={!selectedForgot || forgotBusy}
+              onClick={() => { void submitForgotId(); }}
+            >
+              {forgotBusy ? 'Marking…' : 'Mark Present (Forgot ID Card)'}
+            </button>
+          </div>
+        </div>
+      )}
+      {reviewOpen && (
+        <div className="teacher-flat-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-finalize-title">
+          <button type="button" className="teacher-flat-modal-backdrop" aria-label="Close attendance review" disabled={finalizeBusy} onClick={() => { if (!finalizeBusy) setReviewOpen(false); }} />
+          <div className="teacher-flat-modal-card">
+            <div className="teacher-flat-modal-head">
+              <h2 id="teacher-finalize-title">Review attendance</h2>
+              <button type="button" className="teacher-flat-modal-close" aria-label="Close" disabled={finalizeBusy} onClick={() => setReviewOpen(false)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="teacher-flat-modal-body">
+              <dl className="teacher-flat-review-counts">
+                <div><dt>Present</dt><dd>{presentOnlyCount}</dd></div>
+                <div><dt>Late</dt><dd>{lateCount}</dd></div>
+                <div><dt>Unmarked</dt><dd>{unmarkedRows.length}</dd></div>
+                <div><dt>Total</dt><dd>{students.length}</dd></div>
+              </dl>
+              <p className="teacher-flat-review-copy">Unmarked students will be marked Absent after you confirm. Use Forgot ID Card for anyone present without a card.</p>
+              {canForgotId && (
+                <button type="button" className="teacher-flat-forgot" onClick={() => { setReviewOpen(false); openForgotId(); }}>Forgot ID Card</button>
+              )}
+              <ul className="teacher-flat-unmarked" aria-label="Unmarked students">
+                {unmarkedRows.length === 0 ? (
+                  <li className="teacher-flat-empty">Every student is already marked.</li>
+                ) : unmarkedRows.map(({ student }) => (
+                  <li key={student.id}>
+                    <strong>{student.name}</strong>
+                    <span>Roll {student.rollNo || '—'}</span>
+                    {canForgotId && (
+                      <button type="button" className="teacher-flat-forgot-inline" onClick={() => { setReviewOpen(false); openForgotId(student.id); }}>Forgot ID Card</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              className="teacher-flat-finalize teacher-flat-finalize-confirm"
+              disabled={finalizeBusy}
+              onClick={() => {
+                void (async () => {
+                  setFinalizeBusy(true);
+                  try {
+                    let ok = true;
+                    for (const classKey of assignedClassKeys) {
+                      const already = todaySessions.some(session =>
+                        (parseClassSection(session.classKey).classKey === classKey || session.id === makeSessionId(today, classKey))
+                        && session.status === 'finalized'
+                      );
+                      if (already) continue;
+                      const result = await onFinalizeSession({
+                        dateKey: today,
+                        classKey,
+                        unmarkedAction: 'mark_absent',
+                        reason: 'Teacher finalized class attendance',
+                      });
+                      if (!result) ok = false;
+                    }
+                    if (ok) setReviewOpen(false);
+                  } finally {
+                    setFinalizeBusy(false);
+                  }
+                })();
+              }}
+            >
+              {finalizeBusy ? 'Finalizing…' : 'Finalize & Mark Remaining Absent'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

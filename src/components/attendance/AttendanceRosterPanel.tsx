@@ -329,6 +329,11 @@ export const AttendanceRosterPanel: React.FC<AttendanceRosterPanelProps> = ({
           students are never inferred as absent automatically.
         </div>
       )}
+      {(dayInfo.calendarType === 'exam' || dayInfo.calendarType === 'half_day') && (
+        <div className="bg-[#EEF5FF] border border-[#C9DEFF] rounded-[10px] px-4 py-2.5 text-xs text-[#1D4E89]">
+          <strong>{dayInfo.calendarType === 'exam' ? 'Exam' : 'Half-Day'} · {dayInfo.calendarLabel}:</strong> Attendance can still be taken normally.
+        </div>
+      )}
 
       {/* Roster Table */}
       <div className="bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">

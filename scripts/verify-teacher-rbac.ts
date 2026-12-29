@@ -362,9 +362,13 @@ async function main() {
   const finalizeOwn = await engine.finalizeSession({
     ownerId: schoolA,
     operator: teacher8A,
-    input: { dateKey: '2026-12-07', classKey: 'Class 8 - A', unmarkedAction: 'keep_not_marked' },
+    input: { dateKey: '2026-12-07', classKey: 'Class 8 - A', unmarkedAction: 'mark_absent' },
   });
-  assert(!finalizeOwn.ok && finalizeOwn.code === 'FORBIDDEN_ROLE', 'Teacher DENIED finalizing even own assigned class (8-A)');
+  assert(finalizeOwn.ok === true, 'Assigned teacher CAN finalize own class (8-A) and mark remaining absent');
+  if (finalizeOwn.ok) {
+    assert(finalizeOwn.session.status === 'finalized', 'Teacher finalize locks the assigned class session');
+    assert(finalizeOwn.markedAbsentCount >= 0, 'Teacher finalize reports remaining unmarked students marked absent');
+  }
 
   const editFinalizedTeacher = await engine.markManual({
     ownerId: schoolA,
@@ -623,6 +627,9 @@ async function main() {
   assert(rules.includes('match /teacherQrTokens/{token}') && rules.includes('allow list: if false;'), 'teacherQrTokens is non-listable');
   assert(rules.includes('match /teacherSchedule/{scheduleId}') && rules.includes('allow list: if false;'), 'teacherSchedule is non-listable');
   assert(rules.includes('validTeacherScanProof(userId, recordId, incoming())'), 'Teachers blocked from correction writes in firestore.rules');
+  assert(rules.includes('validTeacherFinalizeAbsent(userId, incoming())'), 'firestore.rules lets assigned teachers create finalize absent records');
+  assert(rules.includes("incoming().source == 'finalize'"), 'firestore.rules scopes teacher absent creates to source finalize');
+  assert(rules.includes('autoAbsentEnabled') && rules.includes('autoAbsentCutoffTime'), 'firestore.rules validates auto-absent backup settings');
   assert(rules.includes("incoming().role == 'teacher'"), 'Teacher membership role hardcoded to teacher in firestore.rules');
   assert(rules.includes("match /attendanceConfig/{configId}") && rules.includes("allow get: if isVerifiedOwner(userId)"), 'attendanceConfig remains strictly owner-only');
   assert(rules.includes("match /students/{studentId}") && rules.includes("allow list: if isVerifiedOwner(userId)"), 'Master /students collection remains strictly owner-only');

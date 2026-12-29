@@ -46,10 +46,15 @@ import {
   AttendanceEngineAdapter,
   AttendanceTransactionContext,
   createAttendanceEngine,
+  AUTO_ABSENT_NOTE,
   createDefaultAttendanceConfig,
   DEFAULT_ATTENDANCE_TIMEZONE,
+  FORGOT_ID_NOTE,
+  getLocalDateKey,
+  normalizeAttendanceHoliday,
   normalizeClassSlug,
   parseClassSection,
+  shouldRunAutoAbsentCatchUp,
   projectQrTokenForTeacher,
   projectScheduleForTeacher,
   projectStudentForTeacher,
@@ -116,12 +121,7 @@ function toCleanConfig(ownerId: string, raw: Record<string, unknown> | undefined
     ? raw.workingDays.filter((d): d is number => typeof d === 'number' && d >= 0 && d <= 6)
     : base.workingDays;
   const holidays = Array.isArray(raw.holidays)
-    ? raw.holidays
-        .filter(
-          (h): h is { dateKey: string; label: string } =>
-            Boolean(h && typeof h === 'object' && typeof (h as Record<string, unknown>).dateKey === 'string')
-        )
-        .map((h) => ({ dateKey: h.dateKey, label: String(h.label || 'Holiday').slice(0, 80) }))
+    ? raw.holidays.map((h) => normalizeAttendanceHoliday(h)).filter((h): h is NonNullable<typeof h> => Boolean(h))
     : [];
   const pref = raw.notificationPref;
   const notificationPref =
@@ -140,6 +140,11 @@ function toCleanConfig(ownerId: string, raw: Record<string, unknown> | undefined
         ? raw.lateCutoffTime
         : base.lateCutoffTime,
     autoPresentEnabled: typeof raw.autoPresentEnabled === 'boolean' ? raw.autoPresentEnabled : true,
+    autoAbsentEnabled: raw.autoAbsentEnabled === true,
+    autoAbsentCutoffTime:
+      typeof raw.autoAbsentCutoffTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.autoAbsentCutoffTime)
+        ? raw.autoAbsentCutoffTime
+        : base.autoAbsentCutoffTime,
     notificationPref,
     guardianConsentRequired:
       typeof raw.guardianConsentRequired === 'boolean' ? raw.guardianConsentRequired : true,
@@ -201,9 +206,16 @@ function scheduleToConfig(ownerId: string, schedule: TeacherScheduleDoc | null):
       Array.isArray(schedule.workingDays) && schedule.workingDays.length > 0
         ? schedule.workingDays
         : base.workingDays,
-    holidays: Array.isArray(schedule.holidays) ? schedule.holidays : [],
+    holidays: Array.isArray(schedule.holidays)
+      ? schedule.holidays.map((h) => normalizeAttendanceHoliday(h)).filter((h): h is NonNullable<typeof h> => Boolean(h))
+      : [],
     entryStartTime: schedule.entryStartTime || base.entryStartTime,
     lateCutoffTime: schedule.lateCutoffTime || base.lateCutoffTime,
+    autoAbsentEnabled: schedule.autoAbsentEnabled === true,
+    autoAbsentCutoffTime:
+      typeof schedule.autoAbsentCutoffTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.autoAbsentCutoffTime)
+        ? schedule.autoAbsentCutoffTime
+        : base.autoAbsentCutoffTime,
     notificationPref: 'off',
     updatedAtIso: schedule.updatedAtIso || base.updatedAtIso,
   };
@@ -550,12 +562,118 @@ export function createFirestoreTeacherAttendanceAdapter(
             if (ownerId !== schoolOwnerId) return [];
             return ctx.records.filter((r) => r.dateKey === dateKey && r.classKey === classKey);
           },
-          putSession() {
-            // The administrator owns class session aggregates and finalization.
+          putSession(session) {
+            if (session.status !== 'finalized') {
+              // Teachers do not own open-session aggregates created by QR scans.
+              return;
+            }
+            const slug = session.classSlug || normalizeClassSlug(session.classKey);
+            const ref = doc(db, 'users', session.ownerId, 'attendanceSessions', session.id);
+            if (existingSessionIds.has(session.id)) {
+              pendingWrites.push(() => {
+                fsTx.update(ref, {
+                  classSlug: slug,
+                  status: 'finalized',
+                  isHoliday: session.isHoliday,
+                  holidayReason: String(session.holidayReason || '').slice(0, 160),
+                  finalizedAtIso: session.finalizedAtIso || '',
+                  finalizedByUid: session.finalizedByUid || '',
+                  finalizedByEmail: session.finalizedByEmail || '',
+                  presentCount: Math.max(0, Math.floor(session.presentCount)),
+                  lateCount: Math.max(0, Math.floor(session.lateCount)),
+                  absentCount: Math.max(0, Math.floor(session.absentCount)),
+                  leaveCount: Math.max(0, Math.floor(session.leaveCount)),
+                  totalStudents: Math.max(0, Math.floor(session.totalStudents)),
+                  updatedAt: serverTimestamp(),
+                });
+              });
+            } else {
+              pendingWrites.push(() => {
+                fsTx.set(ref, {
+                  id: session.id,
+                  ownerId: session.ownerId,
+                  dateKey: session.dateKey,
+                  classSlug: slug,
+                  classKey: String(session.classKey || 'Unassigned').slice(0, 80),
+                  className: String(session.className || 'Unassigned').slice(0, 60),
+                  section: String(session.section || '').slice(0, 40),
+                  timezone: String(session.timezone || DEFAULT_ATTENDANCE_TIMEZONE).slice(0, 64),
+                  status: 'finalized',
+                  isHoliday: Boolean(session.isHoliday),
+                  holidayReason: String(session.holidayReason || '').slice(0, 160),
+                  entryStartTime: String(session.entryStartTime || '07:30').slice(0, 8),
+                  lateCutoffTime: String(session.lateCutoffTime || '08:15').slice(0, 8),
+                  finalizedAtIso: session.finalizedAtIso || '',
+                  finalizedByUid: session.finalizedByUid || '',
+                  finalizedByEmail: session.finalizedByEmail || '',
+                  presentCount: Math.max(0, Math.floor(session.presentCount)),
+                  lateCount: Math.max(0, Math.floor(session.lateCount)),
+                  absentCount: Math.max(0, Math.floor(session.absentCount)),
+                  leaveCount: Math.max(0, Math.floor(session.leaveCount)),
+                  totalStudents: Math.max(0, Math.floor(session.totalStudents)),
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              });
+            }
           },
           putRecord(record) {
             const slug = record.classSlug || normalizeClassSlug(record.classKey);
             const ref = doc(db, 'users', record.ownerId, 'attendanceRecords', record.id);
+            if (record.source === 'finalize' && record.status === 'absent' && !existingRecordIds.has(record.id)) {
+              pendingWrites.push(() => {
+                fsTx.set(ref, {
+                  id: record.id,
+                  ownerId: record.ownerId,
+                  studentId: record.studentId,
+                  sessionId: record.sessionId,
+                  dateKey: record.dateKey,
+                  classSlug: slug,
+                  classKey: String(record.classKey || 'Unassigned').slice(0, 80),
+                  className: String(record.className || 'Unassigned').slice(0, 60),
+                  section: String(record.section || '').slice(0, 40),
+                  status: 'absent',
+                  source: 'finalize',
+                  markedAtIso: record.markedAtIso,
+                  markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
+                  markedByUid: record.markedByUid,
+                  markedByEmail: String(auth.currentUser?.email || record.markedByEmail || '').slice(0, 254),
+                  note: String(record.note || '').slice(0, 240),
+                  isCorrected: false,
+                  correctionCount: 0,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              });
+              return;
+            }
+            if (record.source === 'forgot_id' && (record.status === 'present' || record.status === 'late') && !existingRecordIds.has(record.id)) {
+              pendingWrites.push(() => {
+                fsTx.set(ref, {
+                  id: record.id,
+                  ownerId: record.ownerId,
+                  studentId: record.studentId,
+                  sessionId: record.sessionId,
+                  dateKey: record.dateKey,
+                  classSlug: slug,
+                  classKey: String(record.classKey || 'Unassigned').slice(0, 80),
+                  className: String(record.className || 'Unassigned').slice(0, 60),
+                  section: String(record.section || '').slice(0, 40),
+                  status: record.status,
+                  source: 'forgot_id',
+                  markedAtIso: record.markedAtIso,
+                  markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
+                  markedByUid: record.markedByUid,
+                  markedByEmail: String(auth.currentUser?.email || record.markedByEmail || '').slice(0, 254),
+                  note: FORGOT_ID_NOTE,
+                  isCorrected: false,
+                  correctionCount: 0,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              });
+              return;
+            }
             if (existingRecordIds.has(record.id) || record.source !== 'qr_camera' || !scannedToken) {
               throw new Error('Teacher attendance requires a new camera QR scan.');
             }
@@ -595,7 +713,7 @@ export function createFirestoreTeacherAttendanceAdapter(
           },
           putAudit(log) {
             if (
-              log.action !== 'mark_qr'
+              log.action !== 'mark_qr' && log.action !== 'finalize_session' && log.action !== 'mark_forgot_id'
             ) {
               return;
             }
@@ -693,6 +811,90 @@ export async function fetchFreshTeacherRecordsForClasses(
     }
   }
   return results;
+}
+
+export interface AutoAbsentCatchUpResult {
+  ran: boolean;
+  finalizedClassKeys: string[];
+  markedAbsentCount: number;
+}
+
+/**
+ * Idempotent catch-up: after the school cutoff on a working day, finalize any
+ * still-open class sessions and mark remaining unmarked students absent.
+ * Already-marked students and already-finalized sessions are left unchanged.
+ */
+export async function runAutoAbsentCatchUp(params: {
+  ownerId: string;
+  operator: AttendanceOperatorContext;
+  config: AttendanceConfig;
+  classKeys: ReadonlyArray<string>;
+  sessions: ReadonlyArray<AttendanceSession>;
+  schoolName: string;
+  teacherMode?: boolean;
+  teacherRoster?: ReadonlyArray<TeacherRosterEntry>;
+  teacherSchedule?: TeacherScheduleDoc | null;
+  students?: ReadonlyArray<Student>;
+  now?: Date;
+}): Promise<AutoAbsentCatchUpResult> {
+  const now = params.now || new Date();
+  const dateKey = getLocalDateKey(now, params.config.timezone);
+  if (!shouldRunAutoAbsentCatchUp(dateKey, params.config, now)) {
+    return { ran: false, finalizedClassKeys: [], markedAbsentCount: 0 };
+  }
+
+  const uniqueClassKeys = Array.from(
+    new Set(params.classKeys.map((key) => parseClassSection(key).classKey).filter(Boolean))
+  );
+  const finalizedClassKeys: string[] = [];
+  let markedAbsentCount = 0;
+
+  for (const classKey of uniqueClassKeys) {
+    const slug = normalizeClassSlug(classKey);
+    const existing = params.sessions.find(
+      (session) =>
+        session.dateKey === dateKey &&
+        (session.classKey === classKey || normalizeClassSlug(session.classSlug || session.classKey) === slug)
+    );
+    if (existing?.status === 'finalized') continue;
+
+    const freshRecords = params.teacherMode
+      ? await fetchFreshTeacherRecordsForClasses(params.ownerId, [slug])
+      : await fetchFreshAttendanceRecordsForOwner(params.ownerId);
+
+    const engine = params.teacherMode
+      ? createFirestoreTeacherAttendanceEngine(params.ownerId, params.schoolName, () => ({
+          roster: params.teacherRoster || [],
+          records: freshRecords,
+          schedule: params.teacherSchedule || null,
+        }))
+      : createFirestoreAttendanceEngine(
+          () => ({
+            ownerId: params.ownerId,
+            students: params.students || [],
+            records: freshRecords,
+          }),
+          params.schoolName
+        );
+
+    const res = await engine.finalizeSession({
+      ownerId: params.ownerId,
+      operator: params.operator,
+      input: {
+        dateKey,
+        classKey,
+        unmarkedAction: 'mark_absent',
+        reason: AUTO_ABSENT_NOTE,
+      },
+      overrideSchoolName: params.schoolName,
+    });
+    if (res.ok) {
+      finalizedClassKeys.push(classKey);
+      markedAbsentCount += res.markedAbsentCount;
+    }
+  }
+
+  return { ran: true, finalizedClassKeys, markedAbsentCount };
 }
 
 /**
@@ -822,10 +1024,10 @@ export async function saveAttendanceConfigCloud(
   const scheduleRef = doc(db, 'users', ownerId, 'teacherSchedule', TEACHER_SCHEDULE_ID);
   const nowIso = new Date().toISOString();
   const cleanWorkingDays = Array.from(new Set(config.workingDays.filter((d) => d >= 0 && d <= 6))).sort();
-  const cleanHolidays = config.holidays.slice(0, 120).map((h) => ({
-    dateKey: h.dateKey,
-    label: String(h.label || 'Holiday').trim().slice(0, 80),
-  }));
+  const cleanHolidays = config.holidays
+    .slice(0, 120)
+    .map((h) => normalizeAttendanceHoliday(h))
+    .filter((h): h is NonNullable<typeof h> => Boolean(h));
   const payload = {
     ownerId,
     timezone: String(config.timezone || DEFAULT_ATTENDANCE_TIMEZONE).slice(0, 64),
@@ -834,6 +1036,11 @@ export async function saveAttendanceConfigCloud(
     entryStartTime: config.entryStartTime,
     lateCutoffTime: config.lateCutoffTime,
     autoPresentEnabled: Boolean(config.autoPresentEnabled),
+    autoAbsentEnabled: Boolean(config.autoAbsentEnabled),
+    autoAbsentCutoffTime:
+      typeof config.autoAbsentCutoffTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(config.autoAbsentCutoffTime)
+        ? config.autoAbsentCutoffTime
+        : '11:00',
     notificationPref: config.notificationPref,
     guardianConsentRequired: Boolean(config.guardianConsentRequired),
     defaultGuardianConsent: Boolean(config.defaultGuardianConsent),
@@ -873,6 +1080,8 @@ export async function saveAttendanceConfigCloud(
             holidays: proj.holidays,
             entryStartTime: proj.entryStartTime,
             lateCutoffTime: proj.lateCutoffTime,
+            autoAbsentEnabled: proj.autoAbsentEnabled,
+            autoAbsentCutoffTime: proj.autoAbsentCutoffTime,
             updatedAtIso: nowIso,
             updatedAt: serverTimestamp(),
           });
@@ -2051,6 +2260,8 @@ async function syncTeacherProjectionsNow(params: TeacherProjectionSync): Promise
         holidays: schedule.holidays,
         entryStartTime: schedule.entryStartTime,
         lateCutoffTime: schedule.lateCutoffTime,
+        autoAbsentEnabled: schedule.autoAbsentEnabled,
+        autoAbsentCutoffTime: schedule.autoAbsentCutoffTime,
         updatedAtIso: nowIso,
         updatedAt: serverTimestamp(),
       });

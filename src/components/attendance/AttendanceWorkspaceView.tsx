@@ -17,7 +17,7 @@ import type {
   TeacherInvite,
   TeacherMembership,
 } from '../../types/attendance';
-import { getLocalDateKey, isWorkingDay, normalizeClassSlug, parseClassSection } from '../../utils/attendanceCore';
+import { attendanceDayStatusLabel, getLocalDateKey, isWorkingDay, normalizeClassSlug, parseClassSection } from '../../utils/attendanceCore';
 import { AttendanceOverviewPanel } from './AttendanceOverviewPanel';
 import { AttendanceScannerPanel } from './AttendanceScannerPanel';
 import { AttendanceRosterPanel } from './AttendanceRosterPanel';
@@ -71,6 +71,7 @@ interface AttendanceWorkspaceViewProps {
     note?: string;
   }) => Promise<boolean>;
   onFinalizeSession: (input: AttendanceFinalizeInput) => Promise<boolean>;
+  onForgotIdMark?: (studentId: string) => Promise<boolean>;
   onCorrectAttendance: (input: AttendanceCorrectionInput) => Promise<boolean>;
   onSaveConfig: (next: AttendanceConfig, reason: string) => Promise<void>;
   onUpsertOperator: (op: AttendanceOperator) => Promise<void>;
@@ -102,6 +103,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   onScanPayload,
   onMarkManual,
   onFinalizeSession,
+  onForgotIdMark,
   onCorrectAttendance,
   onSaveConfig,
   onUpsertOperator,
@@ -161,8 +163,11 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
         records={records}
         config={config}
         assignedClasses={classAssignments.filter((a) => a.status === 'active' && assignedSlugs.has(a.classSlug)).map((a) => a.classKey)}
+        sessions={sessions}
         activeSection={effectiveSection}
         onSelectSection={onSelectSection}
+        onFinalizeSession={onFinalizeSession}
+        onForgotIdMark={onForgotIdMark}
         schoolName={schoolName}
         userName={teacherUserName}
         onLogout={onTeacherLogout}
@@ -211,7 +216,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
               : 'Attendance Settings'}
           </h1>
           <p className="text-sm text-[#536477] mt-1 tabular-nums break-words">
-            {todayKey} · {config.timezone} · {dayInfo.isWorking ? 'Working day' : dayInfo.reason}
+            {todayKey} · {config.timezone} · {attendanceDayStatusLabel(dayInfo)}
             {isTeacherPortal && assignedLabel ? ` · Assigned: ${assignedLabel}` : ''}
           </p>
         </div>
@@ -239,6 +244,17 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
           </div>
         </div>
       </div>
+
+      {dayInfo.isHoliday && (
+        <div className="bg-[#FDF8EE] border border-[#EED6A5] rounded-[10px] px-4 py-2.5 text-xs text-[#8A5D1B]" role="status">
+          <strong>Holiday · {dayInfo.calendarLabel || dayInfo.reason}:</strong> {todayKey} is a declared holiday. Auto-absent backup skips this date.
+        </div>
+      )}
+      {(dayInfo.calendarType === 'exam' || dayInfo.calendarType === 'half_day') && (
+        <div className="bg-[#EEF5FF] border border-[#C9DEFF] rounded-[10px] px-4 py-2.5 text-xs text-[#1D4E89]" role="status">
+          <strong>{dayInfo.calendarType === 'exam' ? 'Exam' : 'Half-Day'} · {dayInfo.calendarLabel}:</strong> Attendance can still be taken normally today.
+        </div>
+      )}
 
       {/* Active Section */}
       {effectiveSection === 'overview' && (

@@ -521,7 +521,7 @@ export const AttendanceScannerPanel: React.FC<AttendanceScannerPanelProps> = ({
             {config.timezone} · Entry {config.entryStartTime} · Late after {config.lateCutoffTime}
           </span>
           <span className={dayInfo.isWorking ? 'text-[#25845A] font-medium' : 'text-[#C18A38] font-medium'}>
-            {dayInfo.isWorking ? 'Working day' : dayInfo.reason}
+            {dayInfo.isHoliday ? dayInfo.reason : dayInfo.calendarType === 'exam' ? `Exam · ${dayInfo.calendarLabel}` : dayInfo.calendarType === 'half_day' ? `Half-Day · ${dayInfo.calendarLabel}` : dayInfo.isWorking ? 'Working day' : dayInfo.reason}
           </span>
         </div>
 

@@ -165,6 +165,88 @@ try {
   ownerBatch.set(doc(a,'users','school_a','attendanceRecords',rid),{id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'school_a',markedByEmail:'school_a@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
   await assertSucceeds(ownerBatch.commit());
  });
+ await test('Teacher finalize succeeds with an already-open session and stays under the 1000-expression ceiling',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-','');
+  const classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug;
+  const marked='std_fin_marked', unmarked='std_fin_unmarked', other='std_fin_other';
+  const teacherIa=ctx('teacher_ia');
+  const teacherOther=ctx('teacher_other');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_other'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_other@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,classKey:'Class I - A',teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','classAssignments','class_9_b'),{ownerId:'school_a',classSlug:'class_9_b',classKey:'Class 9 - B',teacherUid:'teacher_other',teacherEmailLower:'teacher_other@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',marked),{ownerId:'school_a',studentId:marked,classSlug,classKey:'Class I - A'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',unmarked),{ownerId:'school_a',studentId:unmarked,classSlug,classKey:'Class I - A'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',other),{ownerId:'school_a',studentId:other,classSlug:'class_9_b',classKey:'Class 9 - B'});
+    await setDoc(doc(d,'users','school_a','students',marked),{ownerId:'school_a',id:marked});
+    await setDoc(doc(d,'users','school_a','students',unmarked),{ownerId:'school_a',id:unmarked});
+    await setDoc(doc(d,'users','school_a','attendanceSessions',sid),{id:sid,ownerId:'school_a',dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',timezone:'Asia/Kolkata',status:'open',isHoliday:false,holidayReason:'',entryStartTime:'07:30',lateCutoffTime:'08:15',finalizedAtIso:'',finalizedByUid:'',finalizedByEmail:'',presentCount:1,lateCount:0,absentCount:0,leaveCount:0,totalStudents:2,createdAt:new Date(),updatedAt:new Date()});
+    await setDoc(doc(d,'users','school_a','attendanceRecords','att_'+compact+'_'+marked),{id:'att_'+compact+'_'+marked,ownerId:'school_a',studentId:marked,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'present',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'08:00:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:new Date(),updatedAt:new Date()});
+  });
+  const nowIso=new Date().toISOString();
+  const absentRid='att_'+compact+'_'+unmarked;
+  const finalizeBatch=writeBatch(teacherIa);
+  finalizeBatch.update(doc(teacherIa,'users','school_a','attendanceSessions',sid),{status:'finalized',finalizedAtIso:nowIso,finalizedByUid:'teacher_ia',finalizedByEmail:'teacher_ia@qa.example',presentCount:1,lateCount:0,absentCount:1,leaveCount:0,totalStudents:2,updatedAt:serverTimestamp()});
+  finalizeBatch.set(doc(teacherIa,'users','school_a','attendanceRecords',absentRid),{id:absentRid,ownerId:'school_a',studentId:unmarked,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'absent',source:'finalize',markedAtIso:nowIso,markedTimeLocal:'11:05:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'Teacher finalized class attendance',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  finalizeBatch.set(doc(teacherIa,'users','school_a','attendanceAuditLogs','aud_fin_'+compact+'_ia'),{id:'aud_fin_'+compact+'_ia',ownerId:'school_a',dateKey,studentId:'SESSION',recordId:'',sessionId:sid,action:'finalize_session',previousStatus:'not_marked',newStatus:'absent',reason:'Finalized; marked 1 remaining absent',actorUid:'teacher_ia',actorEmail:'teacher_ia@qa.example',actorRole:'teacher',source:'finalize',occurredAtIso:nowIso,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(finalizeBatch.commit());
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceSessions',sid))).data().status,'finalized');
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceRecords',absentRid))).data().source,'finalize');
+  await assertFails(updateDoc(doc(teacherIa,'users','school_a','attendanceSessions',sid),{absentCount:9,updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords','att_'+compact+'_'+marked),{id:'att_'+compact+'_'+marked,ownerId:'school_a',studentId:marked,sessionId:sid,dateKey,classSlug,status:'absent',source:'finalize',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  const foreignSid='ses_'+compact+'_class_9_b';
+  await env.withSecurityRulesDisabled(async c=>{
+    await setDoc(doc(c.firestore(),'users','school_a','attendanceSessions',foreignSid),{id:foreignSid,ownerId:'school_a',dateKey,classSlug:'class_9_b',classKey:'Class 9 - B',className:'Class 9',section:'B',timezone:'Asia/Kolkata',status:'open',isHoliday:false,holidayReason:'',entryStartTime:'07:30',lateCutoffTime:'08:15',finalizedAtIso:'',finalizedByUid:'',finalizedByEmail:'',presentCount:0,lateCount:0,absentCount:0,leaveCount:0,totalStudents:1,createdAt:new Date(),updatedAt:new Date()});
+  });
+  await assertFails(updateDoc(doc(teacherIa,'users','school_a','attendanceSessions',foreignSid),{status:'finalized',finalizedAtIso:nowIso,finalizedByUid:'teacher_ia',finalizedByEmail:'teacher_ia@qa.example',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(teacherOther,'users','school_a','attendanceSessions',sid),{status:'finalized',finalizedAtIso:nowIso,finalizedByUid:'teacher_other',finalizedByEmail:'teacher_other@qa.example',updatedAt:serverTimestamp()}));
+ });
+ await test('Teacher Forgot ID Card succeeds with an already-open session and stays under the 1000-expression ceiling',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-','');
+  const classSlug='class_i_a', sid='ses_'+compact+'_'+classSlug;
+  const student='std_fid_unmarked', marked='std_fid_marked', other='std_fid_other';
+  const teacherIa=ctx('teacher_ia');
+  const teacherOther=ctx('teacher_other');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_other'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_other@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,classKey:'Class I - A',teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','classAssignments','class_9_b'),{ownerId:'school_a',classSlug:'class_9_b',classKey:'Class 9 - B',teacherUid:'teacher_other',teacherEmailLower:'teacher_other@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug,classKey:'Class I - A',cardStatus:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',marked),{ownerId:'school_a',studentId:marked,classSlug,classKey:'Class I - A',cardStatus:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',other),{ownerId:'school_a',studentId:other,classSlug:'class_9_b',classKey:'Class 9 - B',cardStatus:'active'});
+    await setDoc(doc(d,'users','school_a','attendanceSessions',sid),{id:sid,ownerId:'school_a',dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',timezone:'Asia/Kolkata',status:'open',isHoliday:false,holidayReason:'',entryStartTime:'07:30',lateCutoffTime:'08:15',finalizedAtIso:'',finalizedByUid:'',finalizedByEmail:'',presentCount:1,lateCount:0,absentCount:0,leaveCount:0,totalStudents:3,createdAt:new Date(),updatedAt:new Date()});
+    await setDoc(doc(d,'users','school_a','attendanceRecords','att_'+compact+'_'+marked),{id:'att_'+compact+'_'+marked,ownerId:'school_a',studentId:marked,sessionId:sid,dateKey,classSlug,status:'present',source:'qr_camera',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0});
+  });
+  const nowIso=new Date().toISOString();
+  const rid='att_'+compact+'_'+student;
+  const record={id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'forgot_id',markedAtIso:nowIso,markedTimeLocal:'08:40:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'Forgot ID Card',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const batch=writeBatch(teacherIa);
+  batch.set(doc(teacherIa,'users','school_a','attendanceRecords',rid),record);
+  batch.set(doc(teacherIa,'users','school_a','attendanceAuditLogs','aud_fid_'+compact+'_ia'),{id:'aud_fid_'+compact+'_ia',ownerId:'school_a',dateKey,studentId:student,recordId:rid,sessionId:sid,action:'mark_forgot_id',previousStatus:'not_marked',newStatus:'late',reason:'Forgot ID Card marked late',actorUid:'teacher_ia',actorEmail:'teacher_ia@qa.example',actorRole:'teacher',source:'forgot_id',occurredAtIso:nowIso,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(batch.commit());
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceRecords',rid))).data().source,'forgot_id');
+  await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords','att_'+compact+'_'+marked),{...record,id:'att_'+compact+'_'+marked,studentId:marked,createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  const otherRid='att_'+compact+'_'+other;
+  await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords',otherRid),{...record,id:otherRid,studentId:other,classSlug:'class_9_b',sessionId:'ses_'+compact+'_class_9_b',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await env.withSecurityRulesDisabled(async c=>{
+    await setDoc(doc(c.firestore(),'users','school_a','teacherRoster','std_fid_cross'),{ownerId:'school_a',studentId:'std_fid_cross',classSlug,classKey:'Class I - A',cardStatus:'active'});
+  });
+  await assertFails(setDoc(doc(teacherOther,'users','school_a','attendanceRecords','att_'+compact+'_std_fid_cross'),{...record,id:'att_'+compact+'_std_fid_cross',studentId:'std_fid_cross',markedByUid:'teacher_other',markedByEmail:'teacher_other@qa.example',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a','teacherRoster','std_fid_after'),{ownerId:'school_a',studentId:'std_fid_after',classSlug,classKey:'Class I - A',cardStatus:'active'});
+    await updateDoc(doc(d,'users','school_a','attendanceSessions',sid),{status:'finalized'});
+  });
+  await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords','att_'+compact+'_std_fid_after'),{...record,id:'att_'+compact+'_std_fid_after',studentId:'std_fid_after',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+ });
  await test('Finalized class session still blocks a teacher QR scan',async()=>{
   const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const compact=dateKey.replaceAll('-',''), token='F'.repeat(43);

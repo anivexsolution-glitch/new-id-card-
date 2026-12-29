@@ -115,8 +115,19 @@ public final class MainActivity extends Activity {
                 Uri url = request.getUrl();
                 if (isLocal(url) && ("/".equals(url.getPath()) || "/index.html".equals(url.getPath()))) return false;
                 // Only user-initiated safe web links leave this app; they never load inside it.
-                if (request.hasGesture() && "https".equals(url.getScheme()) && "anivexsolution.in".equals(url.getHost())) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, url)); } catch (Exception e) { Toast.makeText(MainActivity.this, "No browser available.", Toast.LENGTH_SHORT).show(); }
+                if (request.hasGesture()) {
+                    String scheme = url.getScheme() == null ? "" : url.getScheme();
+                    String host = url.getHost() == null ? "" : url.getHost();
+                    boolean allowedHttps = "https".equals(scheme) && (
+                        "anivexsolution.in".equals(host)
+                        || "wa.me".equals(host)
+                        || "api.whatsapp.com".equals(host)
+                    );
+                    boolean allowedTel = "tel".equals(scheme);
+                    boolean allowedWhatsApp = "whatsapp".equals(scheme);
+                    if (allowedHttps || allowedTel || allowedWhatsApp) {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW, url)); } catch (Exception e) { Toast.makeText(MainActivity.this, "No app available to open this link.", Toast.LENGTH_SHORT).show(); }
+                    }
                 }
                 return true;
             }

@@ -10,6 +10,7 @@ import {
   makeWhatsAppLogId,
   normalizeIndianWhatsAppPhone,
   shouldSendWhatsAppForMode,
+  whatsappChatHref,
 } from '../src/utils/whatsappCore';
 import { createDefaultAttendanceConfig } from '../src/utils/attendanceCore';
 
@@ -22,6 +23,8 @@ function check(cond: unknown, label: string) {
 
 const cfg = createDefaultAttendanceConfig('school_a');
 check(cfg.whatsappEnabled === false, 'WhatsApp master switch defaults to OFF');
+check(cfg.autoAbsentEnabled === false, 'Auto-absent backup defaults to OFF');
+check(cfg.autoAbsentCutoffTime === '11:00', 'Auto-absent cutoff defaults to 11:00');
 check(cfg.whatsappMode === 'both', 'WhatsApp mode defaults to both');
 
 check(shouldSendWhatsAppForMode(false, 'both', 'present') === false, 'OFF switch blocks present alerts');
@@ -38,6 +41,9 @@ check(normalizeIndianWhatsAppPhone('09876543210') === '919876543210', 'leading-z
 check(normalizeIndianWhatsAppPhone('+91-98765-43210') === '919876543210', 'E.164 Indian numbers stay 91XXXXXXXXXX');
 check(normalizeIndianWhatsAppPhone('12345') === null, 'short invalid numbers are rejected');
 check(normalizeIndianWhatsAppPhone('') === null, 'empty numbers are rejected');
+check(whatsappChatHref('98765 43210') === 'https://wa.me/919876543210', 'WhatsApp chat links prefix 10-digit Indian numbers with 91');
+check(whatsappChatHref('+91-98765-43210') === 'https://wa.me/919876543210', 'WhatsApp chat links strip plus, spaces, and dashes');
+check(whatsappChatHref('123') === null, 'WhatsApp chat links hide invalid short numbers');
 
 const logId = makeWhatsAppLogId('school_a', '2026-12-29', 'std_001', 'present');
 check(logId === makeWhatsAppLogId('school_a', '2026-12-29', 'std_001', 'present'), 'dedup log id is deterministic');

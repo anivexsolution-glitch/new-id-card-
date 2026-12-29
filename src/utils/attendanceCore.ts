@@ -1,5 +1,6 @@
 import {
   AttendanceAuditLog,
+  AttendanceCalendarEventType,
   AttendanceConfig,
   AttendanceCorrectionInput,
   AttendanceDeliveryStatus,
@@ -44,6 +45,8 @@ export function createDefaultAttendanceConfig(ownerId: string, nowIso?: string):
     entryStartTime: '07:30',
     lateCutoffTime: '08:15',
     autoPresentEnabled: true,
+    autoAbsentEnabled: false,
+    autoAbsentCutoffTime: '11:00',
     notificationPref: 'off',
     guardianConsentRequired: true,
     defaultGuardianConsent: false,
@@ -213,25 +216,85 @@ export function getWeekdayForDateKey(dateKey: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
+export function normalizeCalendarEventType(value: unknown): AttendanceCalendarEventType {
+  return value === 'exam' || value === 'half_day' ? value : 'holiday';
+}
+
+export function normalizeAttendanceHoliday(raw: unknown): AttendanceHoliday | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const dateKey = String(item.dateKey || '');
+  if (!isValidDateKey(dateKey)) return null;
+  const type = normalizeCalendarEventType(item.type);
+  const fallback = type === 'exam' ? 'Exam' : type === 'half_day' ? 'Half-Day' : 'Holiday';
+  const label = String(item.label || fallback).trim().slice(0, 80) || fallback;
+  return { dateKey, label, type };
+}
+
+export function getCalendarEventForDate(
+  dateKey: string,
+  holidays: ReadonlyArray<AttendanceHoliday>
+): AttendanceHoliday | null {
+  const match = holidays.find((h) => h.dateKey === dateKey);
+  return match ? normalizeAttendanceHoliday(match) : null;
+}
+
 export function getHolidayForDate(dateKey: string, holidays: ReadonlyArray<AttendanceHoliday>): AttendanceHoliday | null {
-  return holidays.find((h) => h.dateKey === dateKey) || null;
+  const event = getCalendarEventForDate(dateKey, holidays);
+  return event && normalizeCalendarEventType(event.type) === 'holiday' ? event : null;
+}
+
+export function isDeclaredHolidayDate(dateKey: string, holidays: ReadonlyArray<AttendanceHoliday>): boolean {
+  return Boolean(getHolidayForDate(dateKey, holidays));
 }
 
 export function isWorkingDay(dateKey: string, config: AttendanceConfig): {
   isWorking: boolean;
   reason: string;
   isHoliday: boolean;
+  calendarType: AttendanceCalendarEventType | '';
+  calendarLabel: string;
 } {
-  const holiday = getHolidayForDate(dateKey, config.holidays);
-  if (holiday) {
-    return { isWorking: false, reason: holiday.label || 'Declared Holiday', isHoliday: true };
+  const event = getCalendarEventForDate(dateKey, config.holidays);
+  const eventType = event ? normalizeCalendarEventType(event.type) : '';
+  if (event && eventType === 'holiday') {
+    return {
+      isWorking: false,
+      reason: event.label || 'Declared Holiday',
+      isHoliday: true,
+      calendarType: 'holiday',
+      calendarLabel: event.label || 'Declared Holiday',
+    };
+  }
+  if (event && (eventType === 'exam' || eventType === 'half_day')) {
+    return {
+      isWorking: true,
+      reason: '',
+      isHoliday: false,
+      calendarType: eventType,
+      calendarLabel: event.label,
+    };
   }
   const dow = getWeekdayForDateKey(dateKey);
   if (!config.workingDays.includes(dow)) {
     const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    return { isWorking: false, reason: `Non-working day (${names[dow]})`, isHoliday: false };
+    return {
+      isWorking: false,
+      reason: `Non-working day (${names[dow]})`,
+      isHoliday: false,
+      calendarType: '',
+      calendarLabel: '',
+    };
   }
-  return { isWorking: true, reason: '', isHoliday: false };
+  return { isWorking: true, reason: '', isHoliday: false, calendarType: '', calendarLabel: '' };
+}
+
+export function attendanceDayStatusLabel(dayInfo: ReturnType<typeof isWorkingDay>): string {
+  if (dayInfo.isHoliday) return dayInfo.reason || 'Declared Holiday';
+  if (dayInfo.calendarType === 'exam') return `Exam · ${dayInfo.calendarLabel || 'Exam'}`;
+  if (dayInfo.calendarType === 'half_day') return `Half-Day · ${dayInfo.calendarLabel || 'Half-Day'}`;
+  if (!dayInfo.isWorking) return dayInfo.reason;
+  return 'Working day';
 }
 
 export function listDateKeysInMonth(yearMonth: string): string[] {
@@ -278,7 +341,35 @@ export function canMarkAttendance(role: AttendanceRole): boolean {
 }
 
 export function canFinalizeSession(role: AttendanceRole): boolean {
-  return role === 'admin';
+  return role === 'admin' || role === 'teacher';
+}
+
+export const AUTO_ABSENT_NOTE = 'Auto-marked absent after cutoff time';
+export const DEFAULT_AUTO_ABSENT_CUTOFF = '11:00';
+export const FORGOT_ID_NOTE = 'Forgot ID Card';
+export const FORGOT_ID_SOURCE = 'forgot_id' as const;
+
+export function normalizeAutoAbsentCutoffTime(value: unknown): string {
+  return isValidTimeHHMM(value) ? value : DEFAULT_AUTO_ABSENT_CUTOFF;
+}
+
+export function isPastAutoAbsentCutoff(
+  config: Pick<AttendanceConfig, 'timezone' | 'autoAbsentCutoffTime'>,
+  now: Date = new Date()
+): boolean {
+  const cutoff = normalizeAutoAbsentCutoffTime(config.autoAbsentCutoffTime);
+  return timeToMinutes(getLocalTimeHHMM(now, config.timezone)) >= timeToMinutes(cutoff);
+}
+
+export function shouldRunAutoAbsentCatchUp(
+  dateKey: string,
+  config: AttendanceConfig,
+  now: Date = new Date()
+): boolean {
+  if (!config.autoAbsentEnabled) return false;
+  if (!isWorkingDay(dateKey, config).isWorking) return false;
+  if (dateKey !== getLocalDateKey(now, config.timezone)) return false;
+  return isPastAutoAbsentCutoff(config, now);
 }
 
 export function canCorrectFinalized(role: AttendanceRole): boolean {
@@ -368,12 +459,11 @@ export function projectScheduleForTeacher(
     schoolName: String(schoolName || 'School').trim().slice(0, 180) || 'School',
     timezone: config.timezone || DEFAULT_ATTENDANCE_TIMEZONE,
     workingDays: Array.from(new Set(config.workingDays.filter((d) => d >= 0 && d <= 6))).sort(),
-    holidays: config.holidays.slice(0, 120).map((h) => ({
-      dateKey: h.dateKey,
-      label: String(h.label || 'Holiday').slice(0, 80),
-    })),
+    holidays: config.holidays.slice(0, 120).map((h) => normalizeAttendanceHoliday(h)).filter((h): h is AttendanceHoliday => Boolean(h)),
     entryStartTime: config.entryStartTime,
     lateCutoffTime: config.lateCutoffTime,
+    autoAbsentEnabled: config.autoAbsentEnabled === true,
+    autoAbsentCutoffTime: normalizeAutoAbsentCutoffTime(config.autoAbsentCutoffTime),
     updatedAtIso: new Date().toISOString(),
   };
 }
@@ -959,6 +1049,173 @@ export function createAttendanceEngine(
       });
     },
 
+    async markForgotIdCard(params: {
+      ownerId: string;
+      operator: AttendanceOperatorContext;
+      studentId: string;
+      dateKey?: string;
+    }): Promise<
+      | { ok: true; record: AttendanceRecord; session: AttendanceSession; student: StudentScanSummary }
+      | { ok: false; code: AttendanceScanErrorCode; message: string; existingRecord?: AttendanceRecord }
+    > {
+      if (!params.ownerId || !params.operator?.uid) {
+        return { ok: false, code: 'UNAUTHENTICATED', message: 'Authentication required.' };
+      }
+      if (params.operator.role !== 'teacher') {
+        return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Only the assigned class teacher can mark Forgot ID Card attendance.' };
+      }
+      if (params.operator.emailVerified === false) {
+        return { ok: false, code: 'UNAUTHENTICATED', message: 'Verified email is required for teacher attendance access.' };
+      }
+
+      const nowDate = getNow();
+      const nowIso = nowDate.toISOString();
+
+      return adapter.runAtomic(async (tx) => {
+        const config = await tx.getConfig(params.ownerId);
+        const dateKey =
+          params.dateKey && isValidDateKey(params.dateKey)
+            ? params.dateKey
+            : getLocalDateKey(nowDate, config.timezone);
+        if (dateKey !== getLocalDateKey(nowDate, config.timezone)) {
+          return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Teachers can mark Forgot ID Card only for today.' };
+        }
+
+        const dayInfo = isWorkingDay(dateKey, config);
+        if (!dayInfo.isWorking) {
+          return {
+            ok: false,
+            code: 'HOLIDAY_BLOCKED',
+            message: `Today (${dateKey}) is marked as ${dayInfo.reason}. Forgot ID Card attendance is available on working days.`,
+          };
+        }
+
+        const student = await tx.getStudent(params.ownerId, params.studentId);
+        if (!student) {
+          return { ok: false, code: 'STUDENT_NOT_FOUND', message: 'Student not found in your assigned class roster.' };
+        }
+        const summary = toStudentScanSummary(student);
+        if (summary.cardStatus !== 'active') {
+          return {
+            ok: false,
+            code: 'CARD_INACTIVE',
+            message: `Card cannot be marked because status is "${summary.cardStatus.toUpperCase()}".`,
+          };
+        }
+
+        const { classKey, className, section } = parseClassSection(student.classGrade);
+        const classSlug = normalizeClassSlug(classKey);
+        if (
+          params.operator.assignedClassSlugs !== undefined &&
+          !isTeacherAllowedForClass(params.operator, classSlug)
+        ) {
+          return {
+            ok: false,
+            code: 'FORBIDDEN_ROLE',
+            message: `Access denied: You are not assigned as class teacher for ${classKey}.`,
+          };
+        }
+
+        const sessionId = makeSessionId(dateKey, classKey);
+        const recordId = makeRecordId(dateKey, student.id);
+        const [existingSession, existingRecord] = await Promise.all([
+          tx.getSession(params.ownerId, sessionId),
+          tx.getRecord(params.ownerId, recordId),
+        ]);
+
+        if (existingSession && existingSession.status === 'finalized') {
+          return {
+            ok: false,
+            code: 'SESSION_FINALIZED',
+            message: `Attendance for ${classKey} on ${dateKey} is finalized.`,
+            existingRecord: existingRecord || undefined,
+          };
+        }
+        if (existingRecord) {
+          return {
+            ok: false,
+            code: 'DUPLICATE_SCAN',
+            message: `Already marked ${existingRecord.status.toUpperCase()} at ${existingRecord.markedTimeLocal}. Forgot ID Card cannot overwrite an existing mark.`,
+            existingRecord,
+          };
+        }
+
+        const localHHMM = getLocalTimeHHMM(nowDate, config.timezone);
+        const localHHMMSS = getLocalTimeHHMMSS(nowDate, config.timezone);
+        const punctuality = evaluateScanPunctuality(localHHMM, config);
+
+        const record: AttendanceRecord = {
+          id: recordId,
+          ownerId: params.ownerId,
+          studentId: student.id,
+          sessionId,
+          dateKey,
+          classSlug,
+          classKey,
+          className,
+          section,
+          status: punctuality,
+          source: FORGOT_ID_SOURCE,
+          markedAtIso: nowIso,
+          markedTimeLocal: localHHMMSS,
+          markedByUid: params.operator.uid,
+          markedByEmail: params.operator.email,
+          note: FORGOT_ID_NOTE,
+          isCorrected: false,
+          correctionCount: 0,
+        };
+
+        const classRecords = await tx.getRecordsBySession(params.ownerId, dateKey, classKey);
+        const classStudents = await tx.getStudentsByClass(params.ownerId, classKey);
+        const updatedRecords = [...classRecords, record];
+        const counts = computeSessionCounts(updatedRecords, Math.max(classStudents.length, updatedRecords.length));
+
+        const session: AttendanceSession = existingSession
+          ? { ...existingSession, classSlug, ...counts }
+          : {
+              id: sessionId,
+              ownerId: params.ownerId,
+              dateKey,
+              classSlug,
+              classKey,
+              className,
+              section,
+              timezone: config.timezone,
+              status: 'open',
+              isHoliday: dayInfo.isHoliday,
+              holidayReason: dayInfo.reason,
+              entryStartTime: config.entryStartTime,
+              lateCutoffTime: config.lateCutoffTime,
+              finalizedAtIso: '',
+              finalizedByUid: '',
+              finalizedByEmail: '',
+              ...counts,
+            };
+
+        tx.putSession(session);
+        tx.putRecord(record);
+        tx.putAudit({
+          id: makeAuditId('fid', dateKey, student.id),
+          ownerId: params.ownerId,
+          dateKey,
+          studentId: student.id,
+          recordId,
+          sessionId,
+          action: 'mark_forgot_id',
+          previousStatus: 'not_marked',
+          newStatus: punctuality,
+          reason: `${FORGOT_ID_NOTE} marked ${punctuality} at ${localHHMMSS} ${config.timezone}`,
+          actorUid: params.operator.uid,
+          actorEmail: params.operator.email,
+          actorRole: params.operator.role,
+          source: FORGOT_ID_SOURCE,
+          occurredAtIso: nowIso,
+        });
+
+        return { ok: true, record, session, student: summary };
+      });
+    },
+
     async finalizeSession(params: {
       ownerId: string;
       operator: AttendanceOperatorContext;
@@ -971,11 +1228,18 @@ export function createAttendanceEngine(
       if (!params.ownerId || !params.operator?.uid) {
         return { ok: false, code: 'UNAUTHENTICATED', message: 'Authentication required.' };
       }
-      if (params.operator.role !== 'admin') {
+      if (params.operator.role !== 'admin' && params.operator.role !== 'teacher') {
         return {
           ok: false,
           code: 'FORBIDDEN_ROLE',
-          message: 'Only the school administrator can finalize a class attendance session.',
+          message: 'Only the school administrator or assigned class teacher can finalize a class attendance session.',
+        };
+      }
+      if (params.operator.role === 'teacher' && params.operator.emailVerified === false) {
+        return {
+          ok: false,
+          code: 'UNAUTHENTICATED',
+          message: 'Verified email is required for teacher attendance access.',
         };
       }
       if (!isValidDateKey(params.input.dateKey)) {
@@ -988,8 +1252,30 @@ export function createAttendanceEngine(
       const classSlug = normalizeClassSlug(classKey);
       const sessionId = makeSessionId(params.input.dateKey, classKey);
 
+      if (
+        params.operator.role === 'teacher' &&
+        params.operator.assignedClassSlugs !== undefined &&
+        !isTeacherAllowedForClass(params.operator, classSlug)
+      ) {
+        return {
+          ok: false,
+          code: 'FORBIDDEN_ROLE',
+          message: `Access denied: You are not assigned as class teacher for ${classKey}.`,
+        };
+      }
+
       return adapter.runAtomic(async (tx) => {
         const config = await tx.getConfig(params.ownerId);
+        if (
+          params.operator.role === 'teacher' &&
+          params.input.dateKey !== getLocalDateKey(nowDate, config.timezone)
+        ) {
+          return {
+            ok: false,
+            code: 'FORBIDDEN_ROLE',
+            message: 'Teachers can finalize only today\'s class attendance.',
+          };
+        }
         const existingSession = await tx.getSession(params.ownerId, sessionId);
         if (existingSession && existingSession.status === 'finalized') {
           return {
@@ -1009,8 +1295,12 @@ export function createAttendanceEngine(
         let markedAbsentCount = 0;
         let notificationsQueued = 0;
 
+        // Teachers always mark remaining unmarked students Absent on finalize.
+        const unmarkedAction =
+          params.operator.role === 'teacher' ? 'mark_absent' : params.input.unmarkedAction;
+
         // Only mark remaining students Absent when explicitly requested by the operator!
-        if (params.input.unmarkedAction === 'mark_absent') {
+        if (unmarkedAction === 'mark_absent') {
           for (const student of classStudents) {
             if (recordedIds.has(student.id)) continue;
             const recId = makeRecordId(params.input.dateKey, student.id);
@@ -1088,7 +1378,7 @@ export function createAttendanceEngine(
           action: 'finalize_session',
           previousStatus: 'not_marked',
           newStatus: 'absent',
-          reason: `${params.input.unmarkedAction === 'mark_absent' ? `Finalized; marked ${markedAbsentCount} remaining absent` : 'Finalized; left unmarked students uninferred'}${params.input.reason ? ` — ${params.input.reason}` : ''}`.slice(0, 240),
+          reason: `${unmarkedAction === 'mark_absent' ? `Finalized; marked ${markedAbsentCount} remaining absent` : 'Finalized; left unmarked students uninferred'}${params.input.reason ? ` — ${params.input.reason}` : ''}`.slice(0, 240),
           actorUid: params.operator.uid,
           actorEmail: params.operator.email,
           actorRole: params.operator.role,

@@ -12,6 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { TEACHER_ANDROID } from '../teacherAndroid';
 import type { AttendanceConfig } from '../types/attendance';
 import type {
   WhatsAppApiStatus,
@@ -35,9 +36,11 @@ const SETTINGS_COLLECTION = 'whatsappSchoolSettings';
 const LOGS_COLLECTION = 'whatsappNotificationLogs';
 
 function endpointUrl(): string {
-  return import.meta.env.DEV
-    ? '/api/send-attendance-whatsapp'
-    : '/.netlify/functions/send-attendance-whatsapp';
+  if (import.meta.env.DEV) return '/api/send-attendance-whatsapp';
+  // Teacher APK assets are served from https://appassets.androidplatform.net,
+  // so a relative Netlify function URL would miss the real backend.
+  if (TEACHER_ANDROID) return 'https://theidmaker.netlify.app/.netlify/functions/send-attendance-whatsapp';
+  return '/.netlify/functions/send-attendance-whatsapp';
 }
 
 async function authHeader(): Promise<string | null> {

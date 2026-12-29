@@ -806,10 +806,13 @@ export function createAttendanceEngine(
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')) {
-          return failScan('STORAGE_ERROR', 'Could not record attendance. Check your connection and try again.');
-        }
-        return failScan('STORAGE_ERROR', `Could not record attendance: ${msg}`);
+        const code =
+          typeof err === 'object' && err && 'code' in err
+            ? String((err as { code?: string }).code || '')
+            : msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')
+              ? 'permission-denied'
+              : 'error';
+        return failScan('STORAGE_ERROR', `Could not record attendance [${code}]. ${msg.replace(/\s+/g, ' ').trim().slice(0, 120)}`);
       }
     },
 

@@ -1,4 +1,4 @@
-import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import type { Student } from '../types';
 import type {
@@ -88,6 +88,32 @@ function findAdminStudentByToken(students: ReadonlyArray<Student>, token: string
 
 function signedInEmail(fallback: string): string {
   return String(auth.currentUser?.email || fallback || '').slice(0, 254);
+}
+
+async function signedInAuthEmail(fallback: string): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) return signedInEmail(fallback);
+  try {
+    const token = await user.getIdTokenResult();
+    const claimEmail = typeof token.claims.email === 'string' ? token.claims.email : '';
+    return String(claimEmail || user.email || fallback || '').slice(0, 254);
+  } catch {
+    return signedInEmail(fallback);
+  }
+}
+
+function firestoreErrorCode(err: unknown): string {
+  if (typeof err === 'object' && err && 'code' in err) {
+    return String((err as { code?: string }).code || '').replace(/^firestore\//, '');
+  }
+  return '';
+}
+
+function storageFailureMessage(err: unknown): string {
+  const code = firestoreErrorCode(err) || 'error';
+  const raw = err instanceof Error ? err.message : String(err);
+  const detail = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
+  return `Could not record attendance [${code}]${detail ? `. ${detail}` : ''}`;
 }
 
 function duplicateMessage(record: { status?: string; markedTimeLocal?: string } | null | undefined): string {
@@ -321,6 +347,7 @@ export async function prepareFastQrAttendanceScan(
   const persist = async (): Promise<AttendanceScanResult> => {
     const recordRef = doc(db, 'users', ownerId, 'attendanceRecords', record.id);
     const sessionRef = doc(db, 'users', ownerId, 'attendanceSessions', session.id);
+    const authEmail = await signedInAuthEmail(input.operator.email);
     try {
       let recordSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
       try {
@@ -364,7 +391,7 @@ export async function prepareFastQrAttendanceScan(
           markedAtIso: record.markedAtIso,
           markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
           markedByUid: record.markedByUid,
-          markedByEmail: signedInEmail(record.markedByEmail),
+          markedByEmail: authEmail || signedInEmail(record.markedByEmail),
           note: '',
           isCorrected: false,
           correctionCount: 0,
@@ -439,31 +466,35 @@ export async function prepareFastQrAttendanceScan(
         });
       }
 
-      const auditId = makeAuditId('qr', dateKey, student.id);
-      batch.set(doc(db, 'users', ownerId, 'attendanceAuditLogs', auditId), {
-        id: auditId,
-        ownerId,
-        dateKey,
-        studentId: student.id,
-        recordId: record.id,
-        sessionId,
-        action: 'mark_qr',
-        previousStatus: 'not_marked',
-        newStatus: punctuality,
-        reason: `QR scan (${input.source}) at ${localHHMMSS} ${config.timezone}`.slice(0, 240),
-        actorUid: input.operator.uid,
-        actorEmail: signedInEmail(input.operator.email),
-        actorRole: input.teacherMode ? 'teacher' : input.operator.role,
-        source: input.source,
-        occurredAtIso: nowIso,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
       await batch.commit();
+
+      const auditId = makeAuditId('qr', dateKey, student.id);
+      try {
+        await setDoc(doc(db, 'users', ownerId, 'attendanceAuditLogs', auditId), {
+          id: auditId,
+          ownerId,
+          dateKey,
+          studentId: student.id,
+          recordId: record.id,
+          sessionId,
+          action: 'mark_qr',
+          previousStatus: 'not_marked',
+          newStatus: punctuality,
+          reason: `QR scan (${input.source}) at ${localHHMMSS} ${config.timezone}`.slice(0, 240),
+          actorUid: input.operator.uid,
+          actorEmail: authEmail || signedInEmail(input.operator.email),
+          actorRole: input.teacherMode ? 'teacher' : input.operator.role,
+          source: input.source,
+          occurredAtIso: nowIso,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (auditErr) {
+        console.warn('Attendance audit write skipped after a successful mark:', auditErr);
+      }
       return result;
     } catch (err) {
-      const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: string }).code || '') : '';
+      const code = firestoreErrorCode(err);
       const msg = err instanceof Error ? err.message : String(err);
       if (code === 'already-exists' || /already exists/i.test(msg)) {
         return fail('DUPLICATE_SCAN', duplicateMessage(record), { existingRecord: record, student: summary });
@@ -476,11 +507,10 @@ export async function prepareFastQrAttendanceScan(
             return fail('DUPLICATE_SCAN', duplicateMessage(existing), { existingRecord: existing, student: summary });
           }
         } catch {
-          // Fall through to a save error rather than a tenant-isolation label.
+          // Existing-record reads can also be denied; keep the original write error.
         }
-        return fail('STORAGE_ERROR', 'Could not record attendance. Check your connection and try again.');
       }
-      return fail('STORAGE_ERROR', `Could not record attendance: ${msg}`);
+      return fail('STORAGE_ERROR', storageFailureMessage(err));
     }
   };
 

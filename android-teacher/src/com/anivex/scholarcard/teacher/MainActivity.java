@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
     private static final int CAMERA_REQUEST = 73;
     private static final int GOOGLE_SIGN_IN_REQUEST = 74;
     private WebView webView;
+    private FrameLayout rootLayout;
     private PermissionRequest pendingCamera;
     private boolean googleSignInBusy;
     private String pendingGoogleRequestId;
@@ -88,6 +89,7 @@ public final class MainActivity extends Activity {
         webView.setBackgroundColor(Color.parseColor("#EEF3FA"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         installGoogleSignInBridge();
+        installThemeBridge();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -172,6 +174,7 @@ public final class MainActivity extends Activity {
         webView.setDownloadListener((url, userAgent, disposition, mimetype, length) ->
             Toast.makeText(this, "Downloads are disabled for teacher privacy.", Toast.LENGTH_SHORT).show());
         FrameLayout root = new FrameLayout(this);
+        rootLayout = root;
         root.setBackgroundColor(Color.parseColor("#EEF3FA"));
         root.setFitsSystemWindows(true);
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -185,6 +188,37 @@ public final class MainActivity extends Activity {
         setContentView(root);
         ViewCompat.requestApplyInsets(root);
         webView.loadUrl(START);
+    }
+
+    private void applyNativeTheme(boolean dark) {
+        final int chrome = Color.parseColor(dark ? "#0B0D12" : "#EEF3FA");
+        getWindow().setStatusBarColor(chrome);
+        getWindow().setNavigationBarColor(chrome);
+        WindowInsetsControllerCompat barsController = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        barsController.setAppearanceLightStatusBars(!dark);
+        barsController.setAppearanceLightNavigationBars(!dark);
+        if (webView != null) webView.setBackgroundColor(chrome);
+        if (rootLayout != null) rootLayout.setBackgroundColor(chrome);
+    }
+
+    private void installThemeBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(
+            webView,
+            "ScholarCardNativeTheme",
+            Collections.singleton("https://" + HOST),
+            (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                if (!isMainFrame || view != webView || !isLocal(sourceOrigin)) return;
+                try {
+                    JSONObject request = new JSONObject(message.getData());
+                    if (!"theme".equals(request.optString("type"))) return;
+                    final boolean dark = "dark".equals(request.optString("mode"));
+                    runOnUiThread(() -> applyNativeTheme(dark));
+                } catch (JSONException ignored) {
+                    // Ignore malformed theme messages from the embedded page.
+                }
+            }
+        );
     }
 
     private void installGoogleSignInBridge() {

@@ -37,6 +37,26 @@ const assertMobileWidth=async(page,label)=>{
   assert.ok(sizes.document<=sizes.viewport+2, label+' document overflow '+JSON.stringify(sizes));
   for(const m of sizes.main)assert.ok(m.scroll<=m.client+2,label+' workspace overflow '+JSON.stringify(sizes));
 };
+const assertReportsNoOverflow=async(page,label)=>{
+  const sizes=await page.evaluate(()=>{
+    const reports=document.querySelector('.teacher-reports');
+    const cards=document.querySelector('.teacher-report-cards-wrap');
+    const hint=[...document.querySelectorAll('.attendance-scroll-hint')].some(n=>getComputedStyle(n).display!=='none' && n.textContent.includes('Swipe horizontally'));
+    return {
+      viewport:innerWidth,
+      document:document.documentElement.scrollWidth,
+      reports:reports?{scroll:reports.scrollWidth,client:reports.clientWidth}:null,
+      cards:cards?{scroll:cards.scrollWidth,client:cards.clientWidth}:null,
+      hint,
+      cardsVisible:!!document.querySelector('.teacher-report-card, .teacher-report-empty')
+    };
+  });
+  assert.equal(sizes.hint,false,label+' still shows horizontal swipe hint');
+  assert.equal(sizes.cardsVisible,true,label+' missing mobile report cards');
+  assert.ok(sizes.document<=sizes.viewport+2,label+' document overflow '+JSON.stringify(sizes));
+  if(sizes.reports)assert.ok(sizes.reports.scroll<=sizes.reports.client+2,label+' reports overflow '+JSON.stringify(sizes));
+  if(sizes.cards)assert.ok(sizes.cards.scroll<=sizes.cards.client+2,label+' cards overflow '+JSON.stringify(sizes));
+};
 const capture=async(page,name)=>{if(screenshotDir)await page.screenshot({path:join(screenshotDir,name+'.png'),fullPage:false});};
 const signIn=async(p,email,teacher=false)=>{await p.goto(teacher?teacherBase:base);if(teacher&&androidMode){await wait(p.getByRole('heading',{name:'Teacher Sign In',exact:true}));assert.equal(await p.getByRole('radio',{name:'School Admin Login'}).count(),0);assert.equal(await p.getByRole('button',{name:'Google',exact:true}).count(),1);}else if(teacher)await p.getByRole('radio',{name:'Teacher Login',exact:true}).click();await p.locator('#auth-email').fill(email);await p.locator('#auth-password').fill(password);await p.getByRole('button',{name:teacher?'Sign In as Teacher':'Sign In as School Admin',exact:true}).click();};
 const register=async(p,name,code)=>{await wait(p.getByRole('heading',{name:'Register Your School Workspace'}));await p.locator('#reg-school-name').fill(name);await p.locator('#reg-school-code').fill(code);await p.getByRole('button',{name:'Submit for Approval'}).click();await wait(p.getByRole('button',{name:'Refresh Approval Status'}));};
@@ -202,6 +222,40 @@ try {
    const [csv]=await Promise.all([t.waitForEvent('download'),t.getByRole('button',{name:'Export CSV',exact:true}).click()]);
    assert.match(csv.suggestedFilename(),/attendance_daily_students/);
  }
+ for(const width of [360,390,430]){
+   await t.setViewportSize({width,height:844});
+   await t.getByRole('button',{name:'Daily',exact:true}).click();
+   await t.getByRole('group',{name:'Report grouping'}).getByRole('button',{name:'By Class',exact:true}).click();
+   await wait(t.getByRole('heading',{name:'Attendance Reports',exact:true}));
+   await assertReportsNoOverflow(t,'daily class '+width);
+   await t.getByRole('button',{name:'Daily Student',exact:true}).click();
+   await assertReportsNoOverflow(t,'daily student '+width);
+   await t.getByRole('button',{name:'Monthly',exact:true}).click();
+   await t.getByRole('button',{name:'Daily Student',exact:true}).click();
+   await assertReportsNoOverflow(t,'monthly student '+width);
+   await t.getByRole('group',{name:'Report grouping'}).getByRole('button',{name:'By Class',exact:true}).click();
+   await assertReportsNoOverflow(t,'monthly class '+width);
+ }
+ await t.setViewportSize({width:390,height:844});
+ await t.getByRole('button',{name:'Daily Student',exact:true}).click();
+ await wait(t.getByText('Synthetic Student',{exact:true}).first());
+ await t.getByText('Synthetic Student',{exact:true}).first().click();
+ await wait(t.getByRole('heading',{name:'Synthetic Student',exact:true}));
+ await t.getByRole('button',{name:'Close',exact:true}).click();
+ check('Teacher report cards fit 360-430px with zero horizontal overflow and open student detail');
+ await t.getByRole('button',{name:'Switch to dark mode',exact:true}).click();
+ assert.equal(await t.evaluate(()=>document.documentElement.classList.contains('teacher-theme-dark')),true);
+ assert.equal(await t.evaluate(()=>localStorage.getItem('scholarcard-teacher-theme')),'dark');
+ await capture(t,'05-teacher-reports-dark');
+ await t.reload();
+ await wait(t.getByRole('heading',{name:'Attendance Overview',exact:true}));
+ assert.equal(await t.evaluate(()=>document.documentElement.classList.contains('teacher-theme-dark')),true);
+ assert.equal(await t.evaluate(()=>localStorage.getItem('scholarcard-teacher-theme')),'dark');
+ await t.getByRole('button',{name:'Switch to light mode',exact:true}).click();
+ assert.equal(await t.evaluate(()=>localStorage.getItem('scholarcard-teacher-theme')),'light');
+ check('Teacher dark mode toggle persists across reload and can return to light');
+ await teacherNav.getByRole('button',{name:reportNavLabel,exact:true}).click();
+ await t.getByRole('button',{name:'Daily Student',exact:true}).click();
  await capture(t,'05-teacher-reports-mobile');check(androidMode?'Teacher report read-only Android view rendered':'Teacher report exports downloadable CSV');
 
  const row=p.getByRole('row').filter({hasText:'QA School Alpha'});await row.getByRole('button',{name:'Suspend',exact:true}).click();await p.getByRole('button',{name:'Confirm Update'}).click();await wait(a.getByRole('heading',{name:'QA School Alpha Access Disabled'}));check('School suspension updates active session without another login');

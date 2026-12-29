@@ -1,12 +1,12 @@
 import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck, ChevronRight, FileBarChart2, Lock, MessageCircle, Phone, Search, Users, X } from 'lucide-react';
+import { CalendarCheck, ChevronRight, FileBarChart2, Lock, Search, Users, X } from 'lucide-react';
 import type { Student } from '../../types';
 import type { AttendanceConfig, AttendanceFinalizeInput, AttendanceRecord, AttendanceDisplayStatus, AttendanceSession } from '../../types/attendance';
 import { attendanceDayStatusLabel, getLocalDateKey, isWorkingDay, makeSessionId, parseClassSection } from '../../utils/attendanceCore';
-import { hasValidStudentPhoto } from '../../utils/photoUtils';
-import { whatsappChatHref } from '../../utils/whatsappCore';
 import type { AttendanceSection } from './AttendanceWorkspaceView';
+import { TeacherStudentDetailModal } from './TeacherStudentDetailModal';
+import { TeacherThemeToggle, useTeacherTheme } from './TeacherThemeToggle';
 
 interface TeacherFlatProps {
   students: Student[];
@@ -74,15 +74,19 @@ function persistFontScale(scale: number) {
 function HeaderActions({
   initials,
   fontScale,
+  theme,
   onToggleAccount,
   onDecreaseText,
   onIncreaseText,
+  onToggleTheme,
 }: {
   initials: string;
   fontScale: number;
+  theme: 'light' | 'dark';
   onToggleAccount: () => void;
   onDecreaseText: () => void;
   onIncreaseText: () => void;
+  onToggleTheme: () => void;
 }) {
   return (
     <div className="teacher-flat-header-actions">
@@ -90,6 +94,7 @@ function HeaderActions({
         <button type="button" aria-label="Decrease text size" disabled={fontScale <= FONT_SCALE_MIN} onClick={onDecreaseText}>A-</button>
         <button type="button" aria-label="Increase text size" disabled={fontScale >= FONT_SCALE_MAX} onClick={onIncreaseText}>A+</button>
       </div>
+      <TeacherThemeToggle theme={theme} onToggle={onToggleTheme} />
       <button type="button" className="teacher-flat-avatar" aria-label="User Profile Menu" onClick={onToggleAccount}>{initials}</button>
     </div>
   );
@@ -130,124 +135,6 @@ function ProgressRing({ value, total }: { value: number; total: number }) {
       <div className="teacher-flat-ring-label">
         <strong>{value} / {total}</strong>
         <span>scanned</span>
-      </div>
-    </div>
-  );
-}
-
-function formatCheckInTime(value?: string): string {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (!match) return raw;
-  const hours = Number(match[1]);
-  const minutes = match[2];
-  const suffix = hours >= 12 ? 'PM' : 'AM';
-  const hour12 = hours % 12 || 12;
-  return `${hour12}:${minutes} ${suffix}`;
-}
-
-function studentAttendanceStats(studentId: string, records: AttendanceRecord[], today: string, monthPrefix: string) {
-  const mine = records.filter((record) => record.studentId === studentId);
-  const monthRows = mine.filter((record) => record.dateKey.startsWith(monthPrefix));
-  const present = monthRows.filter((record) => record.status === 'present').length;
-  const late = monthRows.filter((record) => record.status === 'late').length;
-  const absent = monthRows.filter((record) => record.status === 'absent').length;
-  const leave = monthRows.filter((record) => record.status === 'leave').length;
-  const marked = present + late + absent + leave;
-  const attendedCount = present + late;
-  const percent = marked > 0 ? Math.round((attendedCount / marked) * 100) : 0;
-  const todayRecord = mine.find((record) => record.dateKey === today);
-  return { present, late, absent, leave, percent, todayRecord };
-}
-
-function StudentDetailModal({
-  student,
-  records,
-  today,
-  onClose,
-}: {
-  student: Student;
-  records: AttendanceRecord[];
-  today: string;
-  onClose: () => void;
-}) {
-  const classLabel = className(parseClassSection(student.classGrade).classKey);
-  const stats = studentAttendanceStats(student.id, records, today, today.slice(0, 7));
-  const todayStatus = stats.todayRecord
-    ? `${labels[stats.todayRecord.status]}${stats.todayRecord.markedTimeLocal ? ` at ${formatCheckInTime(stats.todayRecord.markedTimeLocal)}` : ''}`
-    : 'Not scanned';
-  const detailRows = [
-    ['Roll number', student.rollNo, '', ''],
-    ['Student ID', student.idCardNumber || student.id, '', ''],
-    ['Class / section', classLabel, '', ''],
-    ['Father\'s name', student.fatherName, '', ''],
-    ['Mother\'s name', student.motherName, '', ''],
-    ['Mobile number', student.contactNumber, student.contactNumber ? `tel:${student.contactNumber.replace(/[^\d+]/g, '')}` : '', whatsappChatHref(student.contactNumber) || ''],
-    ['Date of birth', student.dob, '', ''],
-    ['Blood group', student.bloodGroup, '', ''],
-    ['Address', student.address, '', ''],
-    ['Admission no.', student.idCardNumber, '', ''],
-    ['Emergency contact', student.emergencyContact, student.emergencyContact ? `tel:${student.emergencyContact.replace(/[^\d+]/g, '')}` : '', whatsappChatHref(student.emergencyContact || '') || ''],
-    ['Session', student.session, '', ''],
-  ].filter((row) => String(row[1] || '').trim());
-
-  return (
-    <div className="teacher-flat-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-student-detail-title">
-      <button type="button" className="teacher-flat-modal-backdrop" aria-label="Close student details" onClick={onClose} />
-      <div className="teacher-flat-modal-card">
-        <div className="teacher-flat-modal-head">
-          <h2 id="teacher-student-detail-title">{student.name}</h2>
-          <button type="button" className="teacher-flat-modal-close" aria-label="Close" onClick={onClose}>
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="teacher-flat-modal-body">
-          <div className="teacher-flat-detail-photo">
-            {hasValidStudentPhoto(student.photoUrl) ? (
-              <img src={student.photoUrl} alt="" />
-            ) : (
-              <div className="teacher-flat-detail-photo-fallback" aria-hidden="true">No photo</div>
-            )}
-          </div>
-          <section className="teacher-flat-detail-stats" aria-label="Attendance summary">
-            <div className="teacher-flat-detail-stats-head">
-              <strong>Attendance summary</strong>
-              <span className="teacher-flat-detail-percent">{stats.percent}%</span>
-            </div>
-            <dl>
-              <div><dt>Present</dt><dd>{stats.present}</dd></div>
-              <div><dt>Late</dt><dd>{stats.late}</dd></div>
-              <div><dt>Absent</dt><dd>{stats.absent}</dd></div>
-              {stats.leave > 0 && <div><dt>Leave</dt><dd>{stats.leave}</dd></div>}
-            </dl>
-            <p>Today · {todayStatus}</p>
-          </section>
-          <dl className="teacher-flat-detail-fields">
-            {detailRows.map(([label, value, telHref, waHref]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>
-                  {telHref ? <a href={telHref}>{value}</a> : value}
-                  {(telHref || waHref) && (
-                    <span className="teacher-flat-contact-actions">
-                      {telHref && (
-                        <a className="teacher-flat-contact-btn" href={telHref} aria-label={`Call ${label}`}>
-                          <Phone size={14} aria-hidden="true" /> Call
-                        </a>
-                      )}
-                      {waHref && (
-                        <a className="teacher-flat-contact-btn teacher-flat-contact-wa" href={waHref} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp Chat ${label}`}>
-                          <MessageCircle size={14} aria-hidden="true" /> WhatsApp Chat
-                        </a>
-                      )}
-                    </span>
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
       </div>
     </div>
   );
@@ -312,6 +199,7 @@ export function TeacherFlatView({
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [showAccount, setShowAccount] = useState(false);
   const [fontScale, setFontScale] = useState(readStoredFontScale);
+  const { theme, toggleTheme } = useTeacherTheme();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [finalizeBusy, setFinalizeBusy] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -395,9 +283,11 @@ export function TeacherFlatView({
     <HeaderActions
       initials={initials}
       fontScale={fontScale}
+      theme={theme}
       onToggleAccount={() => setShowAccount(v => !v)}
       onDecreaseText={decreaseText}
       onIncreaseText={increaseText}
+      onToggleTheme={toggleTheme}
     />
   );
 
@@ -507,7 +397,7 @@ export function TeacherFlatView({
           return <button type="button" key={id} aria-label={aria} aria-current={selected?'page':undefined} onClick={()=>onSelectSection(id)}><span><Icon size={22} aria-hidden="true"/></span>{label}</button>;
         })}
       </nav>
-      {selectedStudent && <StudentDetailModal student={selectedStudent} records={records} today={today} onClose={() => setSelectedStudent(null)} />}
+      {selectedStudent && <TeacherStudentDetailModal student={selectedStudent} records={records} today={today} onClose={() => setSelectedStudent(null)} />}
       {forgotOpen && (
         <div className="teacher-flat-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-forgot-id-title">
           <button type="button" className="teacher-flat-modal-backdrop" aria-label="Close Forgot ID Card" disabled={forgotBusy} onClick={() => { if (!forgotBusy) setForgotOpen(false); }} />

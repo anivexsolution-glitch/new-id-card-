@@ -355,7 +355,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
         </div>
 
         {teacherLayout && (
-          <div className="teacher-report-cards-wrap no-print">
+          <div className="teacher-report-table-wrap no-print">
             {byStudent ? (
               <TeacherStudentReportCards
                 dailyRows={dailyStudentRows}

@@ -37,25 +37,64 @@ const assertMobileWidth=async(page,label)=>{
   assert.ok(sizes.document<=sizes.viewport+2, label+' document overflow '+JSON.stringify(sizes));
   for(const m of sizes.main)assert.ok(m.scroll<=m.client+2,label+' workspace overflow '+JSON.stringify(sizes));
 };
-const assertReportsNoOverflow=async(page,label)=>{
-  const sizes=await page.evaluate(()=>{
+const assertReportsStickyTable=async(page,label)=>{
+  const info=await page.evaluate(()=>{
     const reports=document.querySelector('.teacher-reports');
-    const cards=document.querySelector('.teacher-report-cards-wrap');
+    const scroller=document.querySelector('.teacher-report-scroll');
+    const sticky=[...document.querySelectorAll('.teacher-sticky-col')];
+    const headers=[...document.querySelectorAll('.teacher-sticky-table th')];
     const hint=[...document.querySelectorAll('.attendance-scroll-hint')].some(n=>getComputedStyle(n).display!=='none' && n.textContent.includes('Swipe horizontally'));
+    const wrapped=headers.filter(h=>{
+      const style=getComputedStyle(h);
+      return style.whiteSpace!=='nowrap' || h.scrollHeight>h.clientHeight+2;
+    }).map(h=>h.textContent);
     return {
       viewport:innerWidth,
       document:document.documentElement.scrollWidth,
       reports:reports?{scroll:reports.scrollWidth,client:reports.clientWidth}:null,
-      cards:cards?{scroll:cards.scrollWidth,client:cards.clientWidth}:null,
+      scroller:scroller?{overflowX:getComputedStyle(scroller).overflowX,scroll:scroller.scrollWidth,client:scroller.clientWidth}:null,
+      sticky:sticky.map(n=>({position:getComputedStyle(n).position,left:getComputedStyle(n).left,bg:getComputedStyle(n).backgroundColor,text:n.textContent})),
+      headers:headers.map(h=>h.textContent),
+      wrapped,
       hint,
-      cardsVisible:!!document.querySelector('.teacher-report-card, .teacher-report-empty')
+      tableVisible:!!document.querySelector('.teacher-sticky-table, .teacher-report-empty')
     };
   });
-  assert.equal(sizes.hint,false,label+' still shows horizontal swipe hint');
-  assert.equal(sizes.cardsVisible,true,label+' missing mobile report cards');
-  assert.ok(sizes.document<=sizes.viewport+2,label+' document overflow '+JSON.stringify(sizes));
-  if(sizes.reports)assert.ok(sizes.reports.scroll<=sizes.reports.client+2,label+' reports overflow '+JSON.stringify(sizes));
-  if(sizes.cards)assert.ok(sizes.cards.scroll<=sizes.cards.client+2,label+' cards overflow '+JSON.stringify(sizes));
+  assert.equal(info.hint,false,label+' still shows horizontal swipe hint');
+  assert.equal(info.tableVisible,true,label+' missing sticky reports table');
+  assert.ok(info.document<=info.viewport+2,label+' document overflow '+JSON.stringify(info));
+  if(info.reports)assert.ok(info.reports.scroll<=info.reports.client+2,label+' reports page overflow '+JSON.stringify(info));
+  assert.ok(info.scroller,label+' missing horizontal scroll container');
+  assert.equal(info.scroller.overflowX,'auto',label+' reports table is not horizontally scrollable');
+  assert.ok(info.sticky.length>0,label+' missing sticky identifier columns');
+  for(const col of info.sticky){
+    assert.equal(col.position,'sticky',label+' frozen column is not sticky '+JSON.stringify(col));
+    assert.ok(col.bg && col.bg!=='rgba(0, 0, 0, 0)' && col.bg!=='transparent',label+' sticky column background is not opaque '+JSON.stringify(col));
+  }
+  assert.equal(info.wrapped.length,0,label+' wrapped report headers '+JSON.stringify(info.wrapped));
+};
+const assertFixedTeacherNav=async(page,label)=>{
+  const nav=page.getByRole('navigation',{name:'Attendance Module Tabs'});
+  assert.equal(await nav.getByRole('button',{name:'Overview',exact:true}).count(),1);
+  assert.equal(await nav.getByRole('button',{name:'Class Register',exact:true}).count(),1);
+  assert.equal(await nav.getByRole('button',{name:reportNavLabel,exact:true}).count(),1);
+  assert.equal(await nav.getByRole('button',{name:'Account',exact:true}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'User Profile Menu',exact:true}).count(),0);
+  const before=await page.evaluate(()=>{
+    const bar=document.querySelector('.teacher-flat-nav');
+    const style=bar?getComputedStyle(bar):null;
+    const rect=bar?bar.getBoundingClientRect():null;
+    return {position:style?.position,bottom:rect?Math.round(rect.bottom):null,viewport:innerHeight};
+  });
+  assert.equal(before.position,'fixed',label+' bottom nav is not position fixed '+JSON.stringify(before));
+  const main=page.locator('.print-main');
+  await main.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  const after=await page.evaluate(()=>{
+    const bar=document.querySelector('.teacher-flat-nav');
+    const rect=bar?bar.getBoundingClientRect():null;
+    return {bottom:rect?Math.round(rect.bottom):null,top:rect?Math.round(rect.top):null,viewport:innerHeight,scroll:document.querySelector('.print-main')?.scrollTop||0};
+  });
+  assert.ok(after.bottom!=null && after.bottom<=after.viewport+2 && after.bottom>=after.viewport-28,label+' bottom nav left the viewport '+JSON.stringify(after));
 };
 const capture=async(page,name)=>{if(screenshotDir)await page.screenshot({path:join(screenshotDir,name+'.png'),fullPage:false});};
 const signIn=async(p,email,teacher=false)=>{await p.goto(teacher?teacherBase:base);if(teacher&&androidMode){await wait(p.getByRole('heading',{name:'Teacher Sign In',exact:true}));assert.equal(await p.getByRole('radio',{name:'School Admin Login'}).count(),0);assert.equal(await p.getByRole('button',{name:'Google',exact:true}).count(),1);}else if(teacher)await p.getByRole('radio',{name:'Teacher Login',exact:true}).click();await p.locator('#auth-email').fill(email);await p.locator('#auth-password').fill(password);await p.getByRole('button',{name:teacher?'Sign In as Teacher':'Sign In as School Admin',exact:true}).click();};
@@ -120,6 +159,8 @@ try {
   }
   assert.equal(await teacherNav.getByRole('button',{name:'Teachers & Classes'}).count(),0);
   assert.equal(await teacherNav.getByRole('button',{name:'Settings',exact:true}).count(),0);
+  assert.equal(await teacherNav.getByRole('button',{name:'Account',exact:true}).count(),1);
+  assert.equal(await t.getByRole('button',{name:'User Profile Menu',exact:true}).count(),0);
  }
  check('Teacher overview, scanner, register and reports responsive at five widths; admin tools remain hidden');
  await t.setViewportSize({width:390,height:844});
@@ -227,14 +268,14 @@ try {
    await t.getByRole('button',{name:'Daily',exact:true}).click();
    await t.getByRole('group',{name:'Report grouping'}).getByRole('button',{name:'By Class',exact:true}).click();
    await wait(t.getByRole('heading',{name:'Attendance Reports',exact:true}));
-   await assertReportsNoOverflow(t,'daily class '+width);
+   await assertReportsStickyTable(t,'daily class '+width);
    await t.getByRole('button',{name:'Daily Student',exact:true}).click();
-   await assertReportsNoOverflow(t,'daily student '+width);
+   await assertReportsStickyTable(t,'daily student '+width);
    await t.getByRole('button',{name:'Monthly',exact:true}).click();
    await t.getByRole('button',{name:'Daily Student',exact:true}).click();
-   await assertReportsNoOverflow(t,'monthly student '+width);
+   await assertReportsStickyTable(t,'monthly student '+width);
    await t.getByRole('group',{name:'Report grouping'}).getByRole('button',{name:'By Class',exact:true}).click();
-   await assertReportsNoOverflow(t,'monthly class '+width);
+   await assertReportsStickyTable(t,'monthly class '+width);
  }
  await t.setViewportSize({width:390,height:844});
  await t.getByRole('button',{name:'Daily Student',exact:true}).click();
@@ -242,7 +283,17 @@ try {
  await t.getByText('Synthetic Student',{exact:true}).first().click();
  await wait(t.getByRole('heading',{name:'Synthetic Student',exact:true}));
  await t.getByRole('button',{name:'Close',exact:true}).click();
- check('Teacher report cards fit 360-430px with zero horizontal overflow and open student detail');
+ check('Teacher sticky reports tables keep frozen identifiers, nowrap headers, and open student detail');
+ await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
+ await wait(t.getByRole('heading',{name:'Class / Section Register',exact:true}));
+ await assertFixedTeacherNav(t,'students list');
+ await teacherNav.getByRole('button',{name:'Account',exact:true}).click();
+ await wait(t.getByRole('heading',{name:'Teacher Account',exact:true}));
+ await wait(t.getByRole('button',{name:'Sign Out',exact:true}));
+ check('Teacher bottom nav has four fixed tabs and Account replaces the header avatar');
+ await teacherNav.getByRole('button',{name:reportNavLabel,exact:true}).click();
+ await t.getByRole('button',{name:'Daily Student',exact:true}).click();
+ await capture(t,'05-teacher-reports-mobile');
  await t.getByRole('button',{name:'Switch to dark mode',exact:true}).click();
  assert.equal(await t.evaluate(()=>document.documentElement.classList.contains('teacher-theme-dark')),true);
  assert.equal(await t.evaluate(()=>localStorage.getItem('scholarcard-teacher-theme')),'dark');

@@ -1,6 +1,6 @@
 import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck, ChevronRight, FileBarChart2, Lock, Search, Users, X } from 'lucide-react';
+import { CalendarCheck, ChevronRight, CircleUser, FileBarChart2, Lock, Search, Users, X } from 'lucide-react';
 import type { Student } from '../../types';
 import type { AttendanceConfig, AttendanceFinalizeInput, AttendanceRecord, AttendanceDisplayStatus, AttendanceSession } from '../../types/attendance';
 import { attendanceDayStatusLabel, getLocalDateKey, isWorkingDay, makeSessionId, parseClassSection } from '../../utils/attendanceCore';
@@ -20,6 +20,7 @@ interface TeacherFlatProps {
   onForgotIdMark?: (studentId: string) => Promise<boolean>;
   schoolName?: string;
   userName?: string;
+  userEmail?: string;
   onLogout?: () => void;
   children?: React.ReactNode;
 }
@@ -32,12 +33,6 @@ const labels: Record<AttendanceDisplayStatus, string> = {
 function className(value: string): string {
   const normalized = value.replace(/\s*-\s*/g, '-');
   return /^class\b/i.test(normalized) ? normalized : 'Class ' + normalized;
-}
-
-function initialsFrom(name: string): string {
-  const parts = name.split(/[\s._@-]+/).filter(Boolean);
-  const letters = parts.slice(0, 2).map((part) => part.charAt(0)).join('');
-  return (letters || 'T').toUpperCase();
 }
 
 function attended(status: AttendanceDisplayStatus): boolean {
@@ -72,18 +67,14 @@ function persistFontScale(scale: number) {
 }
 
 function HeaderActions({
-  initials,
   fontScale,
   theme,
-  onToggleAccount,
   onDecreaseText,
   onIncreaseText,
   onToggleTheme,
 }: {
-  initials: string;
   fontScale: number;
   theme: 'light' | 'dark';
-  onToggleAccount: () => void;
   onDecreaseText: () => void;
   onIncreaseText: () => void;
   onToggleTheme: () => void;
@@ -95,7 +86,6 @@ function HeaderActions({
         <button type="button" aria-label="Increase text size" disabled={fontScale >= FONT_SCALE_MAX} onClick={onIncreaseText}>A+</button>
       </div>
       <TeacherThemeToggle theme={theme} onToggle={onToggleTheme} />
-      <button type="button" className="teacher-flat-avatar" aria-label="User Profile Menu" onClick={onToggleAccount}>{initials}</button>
     </div>
   );
 }
@@ -185,6 +175,7 @@ export function TeacherFlatView({
   onForgotIdMark,
   schoolName = 'School',
   userName = 'Teacher',
+  userEmail = '',
   onLogout,
   children,
 }: TeacherFlatProps) {
@@ -197,7 +188,7 @@ export function TeacherFlatView({
   const [classFilter, setClassFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
-  const [showAccount, setShowAccount] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [fontScale, setFontScale] = useState(readStoredFontScale);
   const { theme, toggleTheme } = useTeacherTheme();
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -264,7 +255,10 @@ export function TeacherFlatView({
     { id: 'reports' as const, label: 'Reports', aria: TEACHER_ANDROID ? 'Reports' : 'Reports & CSV', Icon: FileBarChart2 },
   ];
   const scannerOpen = activeSection === 'scanner';
-  const initials = initialsFrom(userName);
+  const selectSection = (section: AttendanceSection) => {
+    setAccountOpen(false);
+    onSelectSection(section);
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -281,10 +275,8 @@ export function TeacherFlatView({
   const increaseText = () => setFontScale((current) => clampFontScale(current + FONT_SCALE_STEP));
   const headerActions = (
     <HeaderActions
-      initials={initials}
       fontScale={fontScale}
       theme={theme}
-      onToggleAccount={() => setShowAccount(v => !v)}
       onDecreaseText={decreaseText}
       onIncreaseText={increaseText}
       onToggleTheme={toggleTheme}
@@ -294,7 +286,26 @@ export function TeacherFlatView({
   return (
     <div className={'teacher-flat-shell attendance-workspace' + (scannerOpen ? ' teacher-flat-shell-scanner' : '')}>
       <div className="teacher-flat-content">
-        {activeSection === 'overview' ? (
+        {accountOpen ? (
+          <>
+            <header className="teacher-flat-title">
+              <div>
+                <h1 aria-label="Teacher Account">Account</h1>
+                <p>{schoolName}</p>
+              </div>
+              {headerActions}
+            </header>
+            <section className="teacher-flat-account-panel" aria-label="Teacher account details">
+              <p className="teacher-flat-account-name">{userName}</p>
+              {userEmail && <p className="teacher-flat-account-email">{userEmail}</p>}
+              <dl>
+                <div><dt>School</dt><dd>{schoolName}</dd></div>
+                <div><dt>Assigned class</dt><dd>{classLabel}</dd></div>
+              </dl>
+              {onLogout && <button type="button" className="teacher-flat-account-signout" onClick={onLogout}>Sign Out</button>}
+            </section>
+          </>
+        ) : activeSection === 'overview' ? (
           <>
             <header className="teacher-flat-title">
               <div>
@@ -323,7 +334,7 @@ export function TeacherFlatView({
               </dl>
               <p className="teacher-flat-scan-caption">{presentCount} of {students.length} {students.length === 1 ? 'student' : 'students'} scanned</p>
             </section>
-            <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => onSelectSection('scanner')}>Scan Student QR →</button>
+            <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => selectSection('scanner')}>Scan Student QR →</button>
             {canForgotId && (
               <button type="button" className="teacher-flat-forgot" onClick={() => openForgotId()}>Forgot ID Card</button>
             )}
@@ -335,7 +346,7 @@ export function TeacherFlatView({
             <section className="teacher-flat-section">
               <div className="teacher-flat-heading-row">
                 <h2>Class Register</h2>
-                <button type="button" onClick={() => onSelectSection('roster')}>See All</button>
+                <button type="button" onClick={() => selectSection('roster')}>See All</button>
               </div>
               <FlatRoster rows={currentRows.slice(0, 6)} multipleClasses={assignedClasses.length>1} emptyText="No students available for your assigned class yet. Ask your school administrator to check the roster." onSelectStudent={setSelectedStudent} />
             </section>
@@ -385,17 +396,12 @@ export function TeacherFlatView({
           </>
         )}
       </div>
-      {showAccount && (
-        <div className="teacher-flat-account no-print">
-          <p>{userName}</p>
-          {onLogout && <button type="button" onClick={onLogout}>Sign Out</button>}
-        </div>
-      )}
       <nav className="teacher-flat-nav no-print" aria-label="Attendance Module Tabs">
         {nav.map(({id,label,aria,Icon}) => {
-          const selected = activeSection===id || id==='overview' && activeSection==='scanner';
-          return <button type="button" key={id} aria-label={aria} aria-current={selected?'page':undefined} onClick={()=>onSelectSection(id)}><span><Icon size={22} aria-hidden="true"/></span>{label}</button>;
+          const selected = !accountOpen && (activeSection===id || id==='overview' && activeSection==='scanner');
+          return <button type="button" key={id} aria-label={aria} aria-current={selected?'page':undefined} onClick={()=>selectSection(id)}><span><Icon size={22} aria-hidden="true"/></span>{label}</button>;
         })}
+        <button type="button" aria-label="Account" aria-current={accountOpen?'page':undefined} onClick={()=>setAccountOpen(true)}><span><CircleUser size={22} aria-hidden="true"/></span>Account</button>
       </nav>
       {selectedStudent && <TeacherStudentDetailModal student={selectedStudent} records={records} today={today} onClose={() => setSelectedStudent(null)} />}
       {forgotOpen && (

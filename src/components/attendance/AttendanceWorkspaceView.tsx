@@ -161,8 +161,10 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
         records={records}
         config={config}
         assignedClasses={classAssignments.filter((a) => a.status === 'active' && assignedSlugs.has(a.classSlug)).map((a) => a.classKey)}
+        sessions={sessions}
         activeSection={effectiveSection}
         onSelectSection={onSelectSection}
+        onFinalizeSession={onFinalizeSession}
         schoolName={schoolName}
         userName={teacherUserName}
         onLogout={onTeacherLogout}

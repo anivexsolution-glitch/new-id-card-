@@ -115,6 +115,13 @@ try {
  assert.equal((await db.doc('users/qa_school_a/teacherScanProofs/'+cameraRecord.id).get()).data().token,testToken);
  await t.getByRole('button',{name:'Stop Camera',exact:true}).click();
  check('Teacher camera-only virtual QR persists one verified attendance record and secret proof');
+ await teacherNav.getByRole('button',{name:'Overview',exact:true}).click();
+ await wait(t.getByRole('button',{name:'Submit / Finalize',exact:true}));
+ await t.getByRole('button',{name:'Submit / Finalize',exact:true}).click();
+ await wait(t.getByRole('heading',{name:'Review attendance',exact:true}));
+ await wait(t.getByRole('button',{name:'Finalize & Mark Remaining Absent',exact:true}));
+ await t.getByRole('button',{name:'Close',exact:true}).click();
+ check('Teacher overview offers Submit / Finalize review for the assigned class');
  await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(t.getByText('Synthetic Student',{exact:true}).first());
  // A record in another same-school class must remain invisible to this teacher.
@@ -145,6 +152,9 @@ try {
  await a.getByRole('button',{name:'Open navigation menu'}).click();
  await a.getByRole('navigation',{name:'Primary Sidebar Navigation'}).getByRole('button',{name:'Settings',exact:true}).click();
  await wait(a.getByRole('heading',{name:'Parent WhatsApp Notifications'}));
+ await wait(a.getByText('Auto-Absent Backup',{exact:true}));
+ assert.equal(await a.getByLabel('Auto-absent backup master switch').isChecked(),false);
+ assert.equal(await a.locator('#auto-absent-cutoff').inputValue(),'11:00');
  assert.equal(await a.getByLabel('Parent WhatsApp notifications master switch').isChecked(),false);
  await a.getByLabel('Parent WhatsApp notifications master switch').check();
  await a.locator('#whatsapp-mode').selectOption('present_only');

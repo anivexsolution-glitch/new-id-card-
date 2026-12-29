@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bell, Clock3, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import type {
   AttendanceAuditLog,
   AttendanceConfig,
@@ -219,6 +219,45 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[#E3E7EB] space-y-3">
+          <div className="flex items-start gap-2">
+            <Clock3 className="w-4 h-4 text-[#24364B] mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-[#202B38]">Auto-Absent Backup</p>
+              <p className="text-[11px] text-[#75808C] mt-0.5">
+                If a teacher or admin forgets to finalize on a working day, remaining unmarked students are automatically marked Absent after the cutoff time. Holidays and non-working days are skipped.
+              </p>
+            </div>
+          </div>
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-[#E3E7EB] px-3.5 py-3 cursor-pointer">
+            <span>
+              <span className="block font-semibold text-[#202B38] text-xs">Enable auto-absent backup</span>
+              <span className="block text-[11px] text-[#75808C] mt-0.5">Default is OFF. Turn ON to run the cutoff sweep.</span>
+            </span>
+            <input
+              type="checkbox"
+              disabled={!isAdmin}
+              checked={Boolean(draft.autoAbsentEnabled)}
+              onChange={(e) => setDraft({ ...draft, autoAbsentEnabled: e.target.checked })}
+              aria-label="Auto-absent backup master switch"
+            />
+          </label>
+          <div>
+            <label className="block font-semibold text-[#202B38] mb-1 text-xs" htmlFor="auto-absent-cutoff">
+              Auto-absent cutoff time
+            </label>
+            <input
+              id="auto-absent-cutoff"
+              type="time"
+              disabled={!isAdmin}
+              value={draft.autoAbsentCutoffTime || '11:00'}
+              onChange={(e) => setDraft({ ...draft, autoAbsentCutoffTime: e.target.value || '11:00' })}
+              className="w-full sm:w-48 h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
+            />
+            <p className="text-[11px] text-[#75808C] mt-1">School timezone, 24-hour clock. Default 11:00.</p>
           </div>
         </div>
 

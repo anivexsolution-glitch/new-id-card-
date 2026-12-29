@@ -2,8 +2,8 @@ import { TEACHER_ANDROID } from '../../teacherAndroid';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, ChevronRight, FileBarChart2, Lock, Search, Users, X } from 'lucide-react';
 import type { Student } from '../../types';
-import type { AttendanceConfig, AttendanceRecord, AttendanceDisplayStatus } from '../../types/attendance';
-import { getLocalDateKey, isWorkingDay, parseClassSection } from '../../utils/attendanceCore';
+import type { AttendanceConfig, AttendanceFinalizeInput, AttendanceRecord, AttendanceDisplayStatus, AttendanceSession } from '../../types/attendance';
+import { getLocalDateKey, isWorkingDay, makeSessionId, parseClassSection } from '../../utils/attendanceCore';
 import { hasValidStudentPhoto } from '../../utils/photoUtils';
 import type { AttendanceSection } from './AttendanceWorkspaceView';
 
@@ -12,8 +12,10 @@ interface TeacherFlatProps {
   records: AttendanceRecord[];
   config: AttendanceConfig;
   assignedClasses: string[];
+  sessions: AttendanceSession[];
   activeSection: AttendanceSection;
   onSelectSection: (section: AttendanceSection) => void;
+  onFinalizeSession: (input: AttendanceFinalizeInput) => Promise<boolean>;
   schoolName?: string;
   userName?: string;
   onLogout?: () => void;
@@ -271,8 +273,10 @@ export function TeacherFlatView({
   records,
   config,
   assignedClasses,
+  sessions,
   activeSection,
   onSelectSection,
+  onFinalizeSession,
   schoolName = 'School',
   userName = 'Teacher',
   onLogout,
@@ -289,12 +293,24 @@ export function TeacherFlatView({
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [showAccount, setShowAccount] = useState(false);
   const [fontScale, setFontScale] = useState(readStoredFontScale);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [finalizeBusy, setFinalizeBusy] = useState(false);
   const classLabel = assignedClasses.map(className).join(', ') || 'No assigned class';
   const currentRows = useMemo(() => makeRows(students, records, today), [students, records, today]);
   const historyRows = useMemo(() => makeRows(students, records, date).filter(({student}) =>
     classFilter === 'all' || parseClassSection(student.classGrade).classKey === classFilter), [students, records, date, classFilter]);
   const presentCount = currentRows.filter(row => attended(row.status)).length;
   const pendingCount = currentRows.filter(row => !attended(row.status)).length;
+  const presentOnlyCount = currentRows.filter(row => row.status === 'present').length;
+  const lateCount = currentRows.filter(row => row.status === 'late').length;
+  const unmarkedRows = currentRows.filter(row => row.status === 'not_marked');
+  const todaySessions = sessions.filter(session => session.dateKey === today);
+  const assignedClassKeys = assignedClasses.map(value => parseClassSection(value).classKey);
+  const finalizedToday = assignedClassKeys.length > 0 && assignedClassKeys.every(classKey =>
+    todaySessions.some(session => parseClassSection(session.classKey).classKey === classKey && session.status === 'finalized')
+    || todaySessions.some(session => session.id === makeSessionId(today, classKey) && session.status === 'finalized')
+  );
+  const canSubmitFinalize = dayInfo.isWorking && students.length > 0 && !finalizedToday;
   const historyPresent = historyRows.filter(row => attended(row.status)).length;
   const historyPending = historyRows.filter(row => !attended(row.status)).length;
   const filtered = historyRows.filter(row => {
@@ -362,6 +378,11 @@ export function TeacherFlatView({
               <p className="teacher-flat-scan-caption">{presentCount} of {students.length} {students.length === 1 ? 'student' : 'students'} scanned</p>
             </section>
             <button type="button" className="teacher-flat-cta" aria-label="QR Scanner" onClick={() => onSelectSection('scanner')}>Scan Student QR →</button>
+            {finalizedToday ? (
+              <p className="teacher-flat-finalized" role="status">Finalized</p>
+            ) : canSubmitFinalize ? (
+              <button type="button" className="teacher-flat-finalize" onClick={() => setReviewOpen(true)}>Submit / Finalize</button>
+            ) : null}
             <section className="teacher-flat-section">
               <div className="teacher-flat-heading-row">
                 <h2>Class Register</h2>
@@ -428,6 +449,70 @@ export function TeacherFlatView({
         })}
       </nav>
       {selectedStudent && <StudentDetailModal student={selectedStudent} records={records} today={today} onClose={() => setSelectedStudent(null)} />}
+      {reviewOpen && (
+        <div className="teacher-flat-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-finalize-title">
+          <button type="button" className="teacher-flat-modal-backdrop" aria-label="Close attendance review" disabled={finalizeBusy} onClick={() => { if (!finalizeBusy) setReviewOpen(false); }} />
+          <div className="teacher-flat-modal-card">
+            <div className="teacher-flat-modal-head">
+              <h2 id="teacher-finalize-title">Review attendance</h2>
+              <button type="button" className="teacher-flat-modal-close" aria-label="Close" disabled={finalizeBusy} onClick={() => setReviewOpen(false)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="teacher-flat-modal-body">
+              <dl className="teacher-flat-review-counts">
+                <div><dt>Present</dt><dd>{presentOnlyCount}</dd></div>
+                <div><dt>Late</dt><dd>{lateCount}</dd></div>
+                <div><dt>Unmarked</dt><dd>{unmarkedRows.length}</dd></div>
+                <div><dt>Total</dt><dd>{students.length}</dd></div>
+              </dl>
+              <p className="teacher-flat-review-copy">Unmarked students will be marked Absent after you confirm. Check this list for anyone who forgot an ID card.</p>
+              <ul className="teacher-flat-unmarked" aria-label="Unmarked students">
+                {unmarkedRows.length === 0 ? (
+                  <li className="teacher-flat-empty">Every student is already marked.</li>
+                ) : unmarkedRows.map(({ student }) => (
+                  <li key={student.id}>
+                    <strong>{student.name}</strong>
+                    <span>Roll {student.rollNo || '—'}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              className="teacher-flat-finalize teacher-flat-finalize-confirm"
+              disabled={finalizeBusy}
+              onClick={() => {
+                void (async () => {
+                  setFinalizeBusy(true);
+                  try {
+                    let ok = true;
+                    for (const classKey of assignedClassKeys) {
+                      const already = todaySessions.some(session =>
+                        (parseClassSection(session.classKey).classKey === classKey || session.id === makeSessionId(today, classKey))
+                        && session.status === 'finalized'
+                      );
+                      if (already) continue;
+                      const result = await onFinalizeSession({
+                        dateKey: today,
+                        classKey,
+                        unmarkedAction: 'mark_absent',
+                        reason: 'Teacher finalized class attendance',
+                      });
+                      if (!result) ok = false;
+                    }
+                    if (ok) setReviewOpen(false);
+                  } finally {
+                    setFinalizeBusy(false);
+                  }
+                })();
+              }}
+            >
+              {finalizeBusy ? 'Finalizing…' : 'Finalize & Mark Remaining Absent'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

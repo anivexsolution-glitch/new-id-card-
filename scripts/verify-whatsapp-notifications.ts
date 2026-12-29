@@ -22,6 +22,8 @@ function check(cond: unknown, label: string) {
 
 const cfg = createDefaultAttendanceConfig('school_a');
 check(cfg.whatsappEnabled === false, 'WhatsApp master switch defaults to OFF');
+check(cfg.autoAbsentEnabled === false, 'Auto-absent backup defaults to OFF');
+check(cfg.autoAbsentCutoffTime === '11:00', 'Auto-absent cutoff defaults to 11:00');
 check(cfg.whatsappMode === 'both', 'WhatsApp mode defaults to both');
 
 check(shouldSendWhatsAppForMode(false, 'both', 'present') === false, 'OFF switch blocks present alerts');

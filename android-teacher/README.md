@@ -2,7 +2,7 @@
 
 A separate native Android application for the existing ScholarCard Pro tenant
 and approved teacher portal. Package: `com.anivex.scholarcard.teacher`.
-Android 8.0 (API 26) minimum, target API 36, version 1.0.11.
+Android 8.0 (API 26) minimum, target API 36, version 1.0.12.
 
 ## Authentication and data
 
@@ -12,7 +12,8 @@ Android 8.0 (API 26) minimum, target API 36, version 1.0.11.
 - Google sign-in returns an ID token to Firebase Authentication through a
   WebView message channel restricted to the local app origin and main frame.
 - Teachers scan student QR using the live device camera; roster and reports
-  are read-only and class scoped. Manual QR fallback, CSV and print export
+  stay class scoped. Teachers can Submit / Finalize today's assigned class
+  after reviewing unmarked students. Manual QR fallback, CSV and print export
   are not available in the Android teacher edition.
 - The app relies on the existing Firebase backend authorization rules.
   Camera-only UI is not hardware attestation; Firestore validates the
@@ -35,7 +36,7 @@ configuration, packages only its relevant code/styles in an HTTPS local
 asset origin, builds the Activity with AndroidX Credential Manager and
 WebKit, aligns the APK, and signs it using the dedicated local project
 signing identity. Output:
-`android-teacher/out/ScholarCard-Teacher-1.0.11.apk`.
+`android-teacher/out/ScholarCard-Teacher-1.0.12.apk`.
 
 For Google login to work on a device, register this package in the Firebase
 Android app settings and add the APK signing certificate SHA-1 to that app.

@@ -37,6 +37,8 @@ export interface AttendanceConfig {
   entryStartTime: string; // HH:MM (24h local), default '07:30'
   lateCutoffTime: string; // HH:MM (24h local), default '08:15'
   autoPresentEnabled: boolean;
+  autoAbsentEnabled: boolean;
+  autoAbsentCutoffTime: string; // HH:MM (24h local school timezone), default '11:00'
   notificationPref: AttendanceNotificationPref;
   guardianConsentRequired: boolean;
   defaultGuardianConsent: boolean;
@@ -286,6 +288,8 @@ export interface TeacherScheduleDoc {
   holidays: AttendanceHoliday[];
   entryStartTime: string;
   lateCutoffTime: string;
+  autoAbsentEnabled: boolean;
+  autoAbsentCutoffTime: string;
   updatedAtIso: string;
 }
 

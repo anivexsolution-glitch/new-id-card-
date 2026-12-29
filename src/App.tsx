@@ -120,6 +120,7 @@ import type {
 import {
   createDefaultAttendanceConfig,
   DEFAULT_ATTENDANCE_TIMEZONE,
+  parseClassSection,
   rosterEntryToStudent,
 } from './utils/attendanceCore';
 import {
@@ -129,6 +130,8 @@ import {
   deleteAttendanceOperatorCloud,
   ensureOwnerOperatorRecord,
   fetchFreshAttendanceRecordsForOwner,
+  fetchFreshTeacherRecordsForClasses,
+  runAutoAbsentCatchUp,
   syncTeacherProjectionsCloud,
   lookupTeacherDirectoryCloud,
   requestTeacherJoinBySchoolCodeCloud,
@@ -841,7 +844,8 @@ export default function App() {
       s.id, s.name, s.classGrade, s.rollNo, s.idCardNumber, s.cardStatus, s.attendanceToken,
       s.photoUrl, s.fatherName, s.motherName, s.contactNumber
     ]), attendanceConfig.timezone, attendanceConfig.workingDays, attendanceConfig.holidays,
-      attendanceConfig.entryStartTime, attendanceConfig.lateCutoffTime, attendanceConfig.includeTeacherPhotos]);
+      attendanceConfig.entryStartTime, attendanceConfig.lateCutoffTime, attendanceConfig.includeTeacherPhotos,
+      attendanceConfig.autoAbsentEnabled, attendanceConfig.autoAbsentCutoffTime]);
     if (teacherProjectionSyncRef.current === signature) return;
     const timer = window.setTimeout(() => {
       teacherProjectionSyncRef.current = signature;
@@ -1482,6 +1486,8 @@ export default function App() {
         holidays: teacherSchedule.holidays,
         entryStartTime: teacherSchedule.entryStartTime,
         lateCutoffTime: teacherSchedule.lateCutoffTime,
+        autoAbsentEnabled: teacherSchedule.autoAbsentEnabled === true,
+        autoAbsentCutoffTime: teacherSchedule.autoAbsentCutoffTime || '11:00',
         notificationPref: 'off',
         updatedAtIso: teacherSchedule.updatedAtIso,
       }
@@ -1744,13 +1750,91 @@ export default function App() {
     }
   };
 
+  const notifyAbsentWhatsApp = (
+    schoolId: string,
+    schoolName: string,
+    dateKey: string,
+    classKey: string,
+    records: AttendanceRecord[],
+    triggeredByUid: string
+  ) => {
+    const settings = isTeacherPortal
+      ? whatsappSettingsRef.current
+      : attendanceConfigRef.current;
+    const absentRows = records.filter(
+      (row) => row.dateKey === dateKey && row.classKey === classKey && row.status === 'absent'
+    );
+    for (const row of absentRows) {
+      const rosterStudent = teacherRosterRef.current.find((item) => item.studentId === row.studentId);
+      const adminStudent = studentsRef.current.find((item) => item.id === row.studentId);
+      queueAttendanceWhatsApp({
+        schoolId,
+        schoolName,
+        settings,
+        studentId: row.studentId,
+        studentName: rosterStudent?.name || adminStudent?.name || row.studentId,
+        className: rosterStudent?.classKey || adminStudent?.classGrade || row.classKey,
+        rollNumber: rosterStudent?.rollNo || adminStudent?.rollNo || '',
+        parentPhone: rosterStudent?.contactNumber || adminStudent?.contactNumber || '',
+        attendanceDate: row.dateKey,
+        attendanceStatus: 'absent',
+        markedTimeLocal: row.markedTimeLocal,
+        triggeredByUid,
+      });
+    }
+  };
+
   const handleAttendanceFinalize = async (
     input: AttendanceFinalizeInput
   ): Promise<boolean> => {
     const uid = authUser?.uid;
     if (!uid) return false;
     try {
-      if (currentOperatorRole !== 'admin' || isTeacherPortal) {
+      if (isTeacherPortal) {
+        if (currentOperatorRole !== 'teacher') {
+          triggerToast('Only the assigned class teacher can finalize this class.', 'error');
+          return false;
+        }
+        const freshRecords = await fetchFreshTeacherRecordsForClasses(
+          teacherSchoolOwnerId,
+          assignedClassSlugs
+        );
+        const engine = createFirestoreTeacherAttendanceEngine(
+          teacherSchoolOwnerId,
+          teacherSchoolName,
+          () => ({
+            roster: teacherRosterRef.current,
+            records: freshRecords,
+            schedule: teacherScheduleRef.current,
+          })
+        );
+        const res = await engine.finalizeSession({
+          ownerId: teacherSchoolOwnerId,
+          operator: currentOperatorContext,
+          input: { ...input, unmarkedAction: 'mark_absent' },
+          overrideSchoolName: teacherSchoolName,
+        });
+        if (!res.ok) {
+          triggerToast(res.message, 'error');
+          return false;
+        }
+        triggerToast(`Finalized ${input.classKey} (${res.markedAbsentCount} marked absent).`);
+        try {
+          const after = await fetchFreshTeacherRecordsForClasses(teacherSchoolOwnerId, assignedClassSlugs);
+          notifyAbsentWhatsApp(
+            teacherSchoolOwnerId,
+            teacherSchoolName || schoolSettings.schoolName,
+            input.dateKey,
+            input.classKey,
+            after,
+            uid
+          );
+        } catch (whatsErr) {
+          console.warn('WhatsApp absent notifications after teacher finalize failed:', whatsErr);
+        }
+        return true;
+      }
+      if (currentOperatorRole !== 'admin') {
         triggerToast('Only the school administrator can finalize attendance.', 'error');
         return false;
       }
@@ -1779,30 +1863,11 @@ export default function App() {
           : `Finalized ${input.classKey} (unmarked kept uninferred).`
       );
       if (input.unmarkedAction === 'mark_absent') {
-        const after = await fetchFreshAttendanceRecordsForOwner(uid);
-        const absentRows = after.filter(
-          (row) =>
-            row.dateKey === input.dateKey &&
-            row.classKey === input.classKey &&
-            row.status === 'absent'
-        );
-        for (const row of absentRows) {
-          const student = studentsRef.current.find((item) => item.id === row.studentId);
-          if (!student) continue;
-          queueAttendanceWhatsApp({
-            schoolId: uid,
-            schoolName: schoolSettings.schoolName,
-            settings: attendanceConfigRef.current,
-            studentId: student.id,
-            studentName: student.name,
-            className: student.classGrade || row.classKey,
-            rollNumber: student.rollNo || '',
-            parentPhone: student.contactNumber || '',
-            attendanceDate: row.dateKey,
-            attendanceStatus: 'absent',
-            markedTimeLocal: row.markedTimeLocal,
-            triggeredByUid: uid,
-          });
+        try {
+          const after = await fetchFreshAttendanceRecordsForOwner(uid);
+          notifyAbsentWhatsApp(uid, schoolSettings.schoolName, input.dateKey, input.classKey, after, uid);
+        } catch (whatsErr) {
+          console.warn('WhatsApp absent notifications after finalize failed:', whatsErr);
         }
       }
       return true;
@@ -1863,6 +1928,98 @@ export default function App() {
       return false;
     }
   };
+
+  const autoAbsentSweepRef = useRef('');
+  useEffect(() => {
+    const uid = authUser?.uid;
+    if (!uid || onPlatformAdminRoute) return;
+    const teacherPortal = teacherMode === 'active';
+    if (!teacherPortal && activeModule !== 'attendance') return;
+    if (teacherPortal && (!teacherSchoolOwnerId || assignedClassSlugs.length === 0)) return;
+
+    const config = teacherPortal ? teacherReadOnlyConfig : attendanceConfig;
+    const ownerId = teacherPortal ? teacherSchoolOwnerId : uid;
+    const classKeys = teacherPortal
+      ? teacherOwnAssignments.filter((a) => a.status === 'active').map((a) => a.classKey)
+      : Array.from(new Set(students.map((s) => parseClassSection(s.classGrade).classKey)));
+    if (classKeys.length === 0) return;
+
+    const signature = JSON.stringify([
+      ownerId,
+      teacherPortal ? 'teacher' : 'admin',
+      config.autoAbsentEnabled,
+      config.autoAbsentCutoffTime,
+      config.timezone,
+      classKeys,
+      attendanceSessions.filter((s) => s.status !== 'finalized').map((s) => s.id),
+    ]);
+    if (autoAbsentSweepRef.current === signature) return;
+
+    const timer = window.setTimeout(() => {
+      autoAbsentSweepRef.current = signature;
+      void runAutoAbsentCatchUp({
+        ownerId,
+        operator: currentOperatorContext,
+        config,
+        classKeys,
+        sessions: attendanceSessionsRef.current,
+        schoolName: teacherPortal ? teacherSchoolName || 'School' : schoolSettings.schoolName,
+        teacherMode: teacherPortal,
+        teacherRoster: teacherRosterRef.current,
+        teacherSchedule: teacherScheduleRef.current,
+        students: studentsRef.current,
+      })
+        .then(async (result) => {
+          if (!result.ran || result.finalizedClassKeys.length === 0) return;
+          triggerToast(
+            `Auto-absent backup finalized ${result.finalizedClassKeys.length} class${result.finalizedClassKeys.length === 1 ? '' : 'es'} (${result.markedAbsentCount} marked absent).`
+          );
+          try {
+            const after = teacherPortal
+              ? await fetchFreshTeacherRecordsForClasses(ownerId, assignedClassSlugs)
+              : await fetchFreshAttendanceRecordsForOwner(ownerId);
+            const dateKey = new Intl.DateTimeFormat('en-CA', {
+              timeZone: config.timezone,
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+            }).format(new Date());
+            for (const classKey of result.finalizedClassKeys) {
+              notifyAbsentWhatsApp(
+                ownerId,
+                teacherPortal ? teacherSchoolName || schoolSettings.schoolName : schoolSettings.schoolName,
+                dateKey,
+                classKey,
+                after,
+                uid
+              );
+            }
+          } catch (whatsErr) {
+            console.warn('WhatsApp absent notifications after auto-absent failed:', whatsErr);
+          }
+        })
+        .catch((err) => {
+          autoAbsentSweepRef.current = '';
+          console.warn('Auto-absent catch-up sweep failed:', err);
+        });
+    }, 600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    authUser?.uid,
+    activeModule,
+    teacherMode,
+    teacherSchoolOwnerId,
+    teacherSchoolName,
+    assignedClassSlugs,
+    attendanceConfig,
+    teacherSchedule,
+    students,
+    attendanceSessions,
+    teacherOwnAssignments,
+    onPlatformAdminRoute,
+    schoolSettings.schoolName,
+  ]);
 
   const handleSaveAttendanceConfig = async (next: AttendanceConfig, reason: string) => {
     const uid = authUser?.uid;

@@ -37,24 +37,29 @@ import fs from "node:fs";
 const htmlPath = process.argv[1];
 let text = fs.readFileSync(htmlPath, "utf8");
 text = text.replace(/<title>.*?<\/title>/, "<title>ScholarCard Teacher</title>");
-text = text.replace(/<meta name="viewport" content="[^"]*" \/>/, '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />');
+text = text.replace(/<meta name="viewport" content="[^"]*" \/>/, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover\" />");
 text = text.replace(/^\s*<link[^>]*https:\/\/fonts\.g(?:oogleapis|static)\.com[^>]*>\s*$/gm, "");
 fs.writeFileSync(htmlPath, text);
 ' "$ASSETS/index.html"
 
-SIGNING_DIR="${SCHOLARCARD_ANDROID_SIGNING_DIR:-$HOME/.local/share/Anivex/ScholarCardTeacherSigning}"
-mkdir -p "$SIGNING_DIR"
-KEYSTORE="$SIGNING_DIR/scholarcard-teacher.p12"
-PASS_FILE="$SIGNING_DIR/password.txt"
-if [[ ! -f "$KEYSTORE" ]]; then
-  PASS="$(openssl rand -base64 32)"
-  printf '%s' "$PASS" > "$PASS_FILE"
-  chmod 600 "$PASS_FILE"
-  keytool -genkeypair -alias scholarcardteacher -keyalg RSA -keysize 3072 -validity 36500 \
-    -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$PASS" -keypass "$PASS" \
-    -dname "CN=ScholarCard Teacher,O=Anivex Solution,C=IN" -noprompt
+if [[ -n "${SCHOLARCARD_ANDROID_KEYSTORE:-}" && -n "${SCHOLARCARD_ANDROID_SIGN_PASS:-}" ]]; then
+  KEYSTORE="$SCHOLARCARD_ANDROID_KEYSTORE"
+  PASS="$SCHOLARCARD_ANDROID_SIGN_PASS"
+else
+  SIGNING_DIR="${SCHOLARCARD_ANDROID_SIGNING_DIR:-$HOME/.local/share/Anivex/ScholarCardTeacherSigning}"
+  mkdir -p "$SIGNING_DIR"
+  KEYSTORE="$SIGNING_DIR/scholarcard-teacher.p12"
+  PASS_FILE="$SIGNING_DIR/password.txt"
+  if [[ ! -f "$KEYSTORE" ]]; then
+    PASS="$(openssl rand -base64 32)"
+    printf '%s' "$PASS" > "$PASS_FILE"
+    chmod 600 "$PASS_FILE"
+    keytool -genkeypair -alias scholarcardteacher -keyalg RSA -keysize 3072 -validity 36500 \
+      -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$PASS" -keypass "$PASS" \
+      -dname "CN=ScholarCard Teacher,O=Anivex Solution,C=IN" -noprompt
+  fi
+  PASS="$(cat "$PASS_FILE")"
 fi
-PASS="$(cat "$PASS_FILE")"
 
 export ANDROID_HOME="$ANDROID_SDK"
 export ANDROID_SDK_ROOT="$ANDROID_SDK"
@@ -66,7 +71,7 @@ chmod +x ./gradlew
 ./gradlew --no-daemon :app:assembleRelease
 
 BUILT="$PROJECT/app/build/outputs/apk/release/app-release.apk"
-APK="$OUTPUT_DIRECTORY/ScholarCard-Teacher-1.0.11.apk"
+APK="$OUTPUT_DIRECTORY/ScholarCard-Teacher-1.0.12.apk"
 if [[ ! -f "$BUILT" ]]; then
   echo "Gradle completed without producing the teacher APK." >&2
   exit 1

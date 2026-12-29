@@ -253,6 +253,22 @@ service cloud.firestore {
         && (!exists(sessionPath) || get(sessionPath).data.get('status', 'open') == 'open');
     }
 
+    // Compact teacher-finalize absent create: bind each get() once.
+    function validTeacherFinalizeAbsent(ownerId, data) {
+      let rosterPath = /databases/$(database)/documents/users/$(ownerId)/teacherRoster/$(data.studentId);
+      let sessionPath = /databases/$(database)/documents/users/$(ownerId)/attendanceSessions/$(data.sessionId);
+      let roster = get(rosterPath);
+      return exists(rosterPath)
+        && roster.data.get('ownerId', ownerId) == ownerId
+        && roster.data.get('studentId', data.studentId) == data.studentId
+        && roster.data.get('classSlug', '') == data.classSlug
+        && (
+          !exists(sessionPath)
+          || get(sessionPath).data.get('status', 'open') == 'open'
+        )
+        && getAfter(sessionPath).data.get('status', '') == 'finalized';
+    }
+
     function isValidClassSlug(slug) {
       return slug is string && slug.size() >= 1 && slug.size() <= 64 && slug.matches('^[a-z0-9_\\-]+$');
     }
@@ -397,7 +413,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'schoolName', 'timezone', 'workingDays', 'holidays',
-          'entryStartTime', 'lateCutoffTime', 'updatedAtIso', 'createdAt', 'updatedAt'
+          'entryStartTime', 'lateCutoffTime', 'autoAbsentEnabled', 'autoAbsentCutoffTime',
+          'updatedAtIso', 'createdAt', 'updatedAt'
         ])
         && data.ownerId == ownerId
         && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 180
@@ -406,6 +423,8 @@ service cloud.firestore {
         && data.holidays is list && data.holidays.size() <= 120
         && data.entryStartTime is string && data.entryStartTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && data.lateCutoffTime is string && data.lateCutoffTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && (!('autoAbsentEnabled' in data) || data.autoAbsentEnabled is bool)
+        && (!('autoAbsentCutoffTime' in data) || (data.autoAbsentCutoffTime is string && data.autoAbsentCutoffTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
         && data.updatedAtIso is string && data.updatedAtIso.size() <= 64;
     }
 
@@ -866,6 +885,7 @@ service cloud.firestore {
             'defaultGuardianConsent', 'includeTeacherPhotos',
             'whatsappEnabled', 'whatsappMode', 'whatsappSenderLabel',
             'whatsappTemplatePresent', 'whatsappTemplateAbsent',
+            'autoAbsentEnabled', 'autoAbsentCutoffTime',
             'updatedAtIso', 'createdAt', 'updatedAt'
           ])
           && incoming().ownerId == request.auth.uid
@@ -884,6 +904,8 @@ service cloud.firestore {
           && (!('whatsappSenderLabel' in incoming()) || (incoming().whatsappSenderLabel is string && incoming().whatsappSenderLabel.size() <= 80))
           && (!('whatsappTemplatePresent' in incoming()) || (incoming().whatsappTemplatePresent is string && incoming().whatsappTemplatePresent.size() <= 80))
           && (!('whatsappTemplateAbsent' in incoming()) || (incoming().whatsappTemplateAbsent is string && incoming().whatsappTemplateAbsent.size() <= 80))
+          && (!('autoAbsentEnabled' in incoming()) || incoming().autoAbsentEnabled is bool)
+          && (!('autoAbsentCutoffTime' in incoming()) || (incoming().autoAbsentCutoffTime is string && incoming().autoAbsentCutoffTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
           && incoming().updatedAtIso is string && incoming().updatedAtIso.size() <= 64
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -910,11 +932,14 @@ service cloud.firestore {
           && (!('whatsappSenderLabel' in incoming()) || (incoming().whatsappSenderLabel is string && incoming().whatsappSenderLabel.size() <= 80))
           && (!('whatsappTemplatePresent' in incoming()) || (incoming().whatsappTemplatePresent is string && incoming().whatsappTemplatePresent.size() <= 80))
           && (!('whatsappTemplateAbsent' in incoming()) || (incoming().whatsappTemplateAbsent is string && incoming().whatsappTemplateAbsent.size() <= 80))
+          && (!('autoAbsentEnabled' in incoming()) || incoming().autoAbsentEnabled is bool)
+          && (!('autoAbsentCutoffTime' in incoming()) || (incoming().autoAbsentCutoffTime is string && incoming().autoAbsentCutoffTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
           && incoming().updatedAtIso is string && incoming().updatedAtIso.size() <= 64
           && hasParentUser(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'timezone', 'workingDays', 'holidays', 'entryStartTime',
-            'lateCutoffTime', 'autoPresentEnabled', 'notificationPref',
+            'lateCutoffTime', 'autoPresentEnabled', 'autoAbsentEnabled',
+            'autoAbsentCutoffTime', 'notificationPref',
             'guardianConsentRequired', 'defaultGuardianConsent',
             'includeTeacherPhotos', 'whatsappEnabled', 'whatsappMode',
             'whatsappSenderLabel', 'whatsappTemplatePresent',
@@ -976,6 +1001,22 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && hasParentUser(userId)
           && isVerifiedOwner(userId);
+        // Separate teacher finalize create keeps the owner policy compact and
+        // stays well under Firestore's 1000-expression ceiling.
+        allow create: if incoming().status == 'finalized'
+          && isValidId(sessionId)
+          && incoming().id == sessionId
+          && incoming().ownerId == userId
+          && isValidClassSlug(incoming().classSlug)
+          && incoming().dateKey is string && incoming().dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && sessionId == 'ses_' + incoming().dateKey.replace('-', '') + '_' + incoming().classSlug
+          && incoming().finalizedByUid == request.auth.uid
+          && incoming().finalizedByEmail is string && incoming().finalizedByEmail.size() <= 254
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && teacherToday(incoming().dateKey)
+          && hasParentUser(userId)
+          && isAssignedTeacherForClass(userId, incoming().classSlug);
         allow update: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')
           && isValidId(sessionId)
           && incoming().id == existing().id
@@ -1000,6 +1041,24 @@ service cloud.firestore {
             'updatedAt'
           ])
           && isVerifiedOwner(userId);
+        allow update: if existing().status == 'open'
+          && incoming().status == 'finalized'
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().dateKey == existing().dateKey
+          && incoming().classKey == existing().classKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().finalizedByUid == request.auth.uid
+          && incoming().finalizedByEmail is string && incoming().finalizedByEmail.size() <= 254
+          && ('classSlug' in existing())
+          && isAssignedTeacherForClass(userId, existing().classSlug)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'classSlug', 'status', 'isHoliday', 'holidayReason', 'finalizedAtIso',
+            'finalizedByUid', 'finalizedByEmail', 'presentCount',
+            'lateCount', 'absentCount', 'leaveCount', 'totalStudents',
+            'updatedAt'
+          ]);
         allow delete: if false;
       }
 
@@ -1078,6 +1137,28 @@ service cloud.firestore {
           && incoming().createdAt == request.time && incoming().updatedAt == request.time
           && isAssignedTeacherForClass(userId, incoming().classSlug)
           && validTeacherScanProof(userId, recordId, incoming());
+        // Teacher finalize may create absent records only for unmarked assigned-class students.
+        allow create: if incoming().source == 'finalize'
+          && incoming().status == 'absent'
+          && isValidId(recordId)
+          && incoming().id == recordId
+          && incoming().ownerId == userId
+          && isValidId(incoming().studentId)
+          && isValidId(incoming().sessionId)
+          && incoming().dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isValidClassSlug(incoming().classSlug)
+          && incoming().markedByUid == request.auth.uid
+          && incoming().markedByEmail is string
+          && incoming().markedByEmail.lower() == request.auth.token.email.lower()
+          && incoming().isCorrected == false
+          && incoming().correctionCount == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && teacherToday(incoming().dateKey)
+          && recordId == 'att_' + incoming().dateKey.replace('-', '') + '_' + incoming().studentId
+          && incoming().sessionId == 'ses_' + incoming().dateKey.replace('-', '') + '_' + incoming().classSlug
+          && isAssignedTeacherForClass(userId, incoming().classSlug)
+          && validTeacherFinalizeAbsent(userId, incoming());
         allow update: if isSchoolAllowedAccess(userId) && isModuleEnabled(userId, 'attendance')
           && isValidId(recordId)
           && incoming().id == existing().id
@@ -1169,7 +1250,14 @@ service cloud.firestore {
             || (
               isActiveTeacher(userId)
               && incoming().actorRole == 'teacher'
-              && incoming().action == 'mark_qr' && incoming().source == 'qr_camera'
+              && (
+                (incoming().action == 'mark_qr' && incoming().source == 'qr_camera')
+                || (
+                  incoming().action == 'finalize_session' && incoming().source == 'finalize'
+                  && incoming().sessionId.matches('^ses_[0-9]{8}_[a-z0-9_]{1,48}$')
+                  && isAssignedTeacherForClass(userId, incoming().sessionId.replace('^ses_[0-9]{8}_', ''))
+                )
+              )
             )
           );
         // Immutable append-only audit trail
@@ -1441,7 +1529,8 @@ service cloud.firestore {
           && hasParentUser(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'schoolName', 'timezone', 'workingDays', 'holidays',
-            'entryStartTime', 'lateCutoffTime', 'updatedAtIso', 'updatedAt'
+            'entryStartTime', 'lateCutoffTime', 'autoAbsentEnabled',
+            'autoAbsentCutoffTime', 'updatedAtIso', 'updatedAt'
           ]);
         allow delete: if false;
       }

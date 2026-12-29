@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { BellOff, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bell, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import type {
   AttendanceAuditLog,
   AttendanceConfig,
   AttendanceNotificationOutboxItem,
-  AttendanceNotificationPref,
   AttendanceOperator,
   AttendanceRole,
+  WhatsAppNotificationMode,
 } from '../../types/attendance';
+import type { WhatsAppApiStatus, WhatsAppNotificationLog } from '../../types/whatsapp';
 import { canManageConfig, DEFAULT_ATTENDANCE_TIMEZONE } from '../../utils/attendanceCore';
+import {
+  fetchWhatsAppApiStatus,
+  sendWhatsAppTestMessage,
+  subscribeSchoolWhatsAppLogs,
+} from '../../utils/whatsappNotifications';
 
 interface AttendanceSettingsPanelProps {
   config: AttendanceConfig;
@@ -17,6 +23,7 @@ interface AttendanceSettingsPanelProps {
   auditLogs: AttendanceAuditLog[];
   operatorRole: AttendanceRole;
   ownerUid: string;
+  schoolName: string;
   onSaveConfig: (next: AttendanceConfig, reason: string) => Promise<void>;
   onUpsertOperator: (op: AttendanceOperator) => Promise<void>;
   onDeleteOperator: (operatorUid: string) => Promise<void>;
@@ -35,10 +42,11 @@ const WEEKDAYS = [
 export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = ({
   config,
   operators,
-  notifications,
+  notifications: _notifications,
   auditLogs,
   operatorRole,
   ownerUid,
+  schoolName,
   onSaveConfig,
   onUpsertOperator,
   onDeleteOperator,
@@ -48,6 +56,11 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
   const [newHolidayDate, setNewHolidayDate] = useState<string>('');
   const [newHolidayLabel, setNewHolidayLabel] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [apiStatus, setApiStatus] = useState<WhatsAppApiStatus | null>(null);
+  const [testPhone, setTestPhone] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState('');
+  const [schoolLogs, setSchoolLogs] = useState<WhatsAppNotificationLog[]>([]);
 
   const [newOpUid, setNewOpUid] = useState<string>('');
   const [newOpName, setNewOpName] = useState<string>('');
@@ -57,6 +70,12 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
   useEffect(() => {
     setDraft(config);
   }, [config]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    void fetchWhatsAppApiStatus().then(setApiStatus);
+    return subscribeSchoolWhatsAppLogs(ownerUid, setSchoolLogs);
+  }, [isAdmin, ownerUid]);
 
   const toggleWorkingDay = (day: number) => {
     setDraft((prev) => {
@@ -92,7 +111,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await onSaveConfig(draft, 'Updated school attendance schedule and notification preferences');
+      await onSaveConfig(draft, 'Updated school attendance schedule and parent WhatsApp notification settings');
     } finally {
       setIsSaving(false);
     }
@@ -261,85 +280,169 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
         </div>
       </section>
 
-      {/* Notification Preferences — EXPLICITLY SIMULATED / NOT CONNECTED */}
+      {/* Parent WhatsApp Notifications */}
       <section className="bg-white border border-[#E3E7EB] rounded-[12px] p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 border-b border-[#E3E7EB] pb-3">
           <div>
             <h3 className="text-sm font-bold text-[#202B38] flex items-center gap-2">
-              <BellOff className="w-4 h-4 text-[#A77C50]" />
-              <span>Parent Notification Preferences (Simulated Only)</span>
+              <Bell className="w-4 h-4 text-[#24364B]" />
+              <span>Parent WhatsApp Notifications</span>
             </h3>
             <p className="text-[11px] text-[#75808C] mt-0.5">
-              Future provider-neutral messaging boundary. Stores masked recipients only.
+              Send Meta WhatsApp Cloud API alerts to registered parent mobile numbers after attendance is saved.
             </p>
           </div>
-          <span className="text-[11px] font-bold text-[#C44949] bg-[#FDF2F2] border border-[#F5C6C6] px-2.5 py-1 rounded-md whitespace-nowrap shrink-0 self-start">
-            NOT CONNECTED / SIMULATED ONLY
+          <span
+            className={`text-[11px] font-bold px-2.5 py-1 rounded-md whitespace-nowrap shrink-0 self-start border ${
+              draft.whatsappEnabled
+                ? 'text-[#25845A] bg-[#EAF7F0] border-[#B7E0C8]'
+                : 'text-[#536477] bg-[#F5F6F7] border-[#E3E7EB]'
+            }`}
+          >
+            {draft.whatsappEnabled ? 'ON' : 'OFF'}
           </span>
         </div>
 
-        <div className="bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg px-3.5 py-2.5 text-xs text-[#536477]">
-          Meta / WhatsApp integration is explicitly deferred. No Meta app, API token, webhook, SMS
-          provider, or real outbound message is active. Events below write solely to the simulated
-          local delivery report for testing consent and masking.
+        <div
+          className={`rounded-lg px-3.5 py-2.5 text-xs border ${
+            apiStatus?.configured
+              ? 'bg-[#EAF7F0] border-[#B7E0C8] text-[#1f6e4b]'
+              : 'bg-[#FDF6EE] border-[#E8D3B8] text-[#8A6233]'
+          }`}
+        >
+          {apiStatus?.configured
+            ? `Meta Cloud API is configured on the server (${apiStatus.apiVersion}). Present template: ${draft.whatsappTemplatePresent || apiStatus.templatePresent}. Absent template: ${draft.whatsappTemplateAbsent || apiStatus.templateAbsent}.`
+            : 'Meta Cloud API environment variables are not configured yet. Attendance marking stays instant; messages are logged as not configured until WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are set on Netlify.'}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-[#E3E7EB] px-3.5 py-3 cursor-pointer">
+            <span>
+              <span className="block font-semibold text-[#202B38]">Master switch</span>
+              <span className="block text-[11px] text-[#75808C] mt-0.5">
+                Default is OFF. Turn ON to notify parents for this school.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              disabled={!isAdmin}
+              checked={Boolean(draft.whatsappEnabled)}
+              onChange={(e) => setDraft({ ...draft, whatsappEnabled: e.target.checked })}
+              aria-label="Parent WhatsApp notifications master switch"
+            />
+          </label>
+
           <div>
-            <label className="block font-semibold text-[#202B38] mb-1.5">
-              Simulated Event Trigger
+            <label className="block font-semibold text-[#202B38] mb-1.5" htmlFor="whatsapp-mode">
+              Notification Mode
             </label>
             <select
+              id="whatsapp-mode"
               disabled={!isAdmin}
-              value={draft.notificationPref}
+              value={draft.whatsappMode || 'both'}
               onChange={(e) =>
                 setDraft({
                   ...draft,
-                  notificationPref: e.target.value as AttendanceNotificationPref,
+                  whatsappMode: e.target.value as WhatsAppNotificationMode,
                 })
               }
               className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
             >
-              <option value="off">Off (No simulated entries)</option>
-              <option value="present">Present / Late scans only</option>
-              <option value="absent">Absent marks on finalize only</option>
-              <option value="both">Both Present/Late and Absent</option>
+              <option value="present_only">Present message only</option>
+              <option value="absent_only">Absent message only</option>
+              <option value="both">Both Present &amp; Absent</option>
             </select>
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <label className="flex items-center gap-2 text-[#202B38] font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                disabled={!isAdmin}
-                checked={draft.guardianConsentRequired}
-                onChange={(e) =>
-                  setDraft({ ...draft, guardianConsentRequired: e.target.checked })
-                }
-              />
-              <span>Require verified guardian consent before queuing</span>
-            </label>
-            <label className="flex items-center gap-2 text-[#536477] cursor-pointer">
-              <input
-                type="checkbox"
-                disabled={!isAdmin}
-                checked={draft.defaultGuardianConsent}
-                onChange={(e) =>
-                  setDraft({ ...draft, defaultGuardianConsent: e.target.checked })
-                }
-              />
-              <span>Mark synthetic test consent flag verified (for simulation only)</span>
-            </label>
           </div>
         </div>
 
-        {/* Simulated Outbox & Delivery Report */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label className="block font-semibold text-[#202B38] mb-1">Sender label</label>
+            <input
+              type="text"
+              disabled={!isAdmin}
+              maxLength={80}
+              value={draft.whatsappSenderLabel || ''}
+              onChange={(e) => setDraft({ ...draft, whatsappSenderLabel: e.target.value })}
+              placeholder={schoolName || 'School name shown in the message'}
+              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-[#202B38] mb-1">Present template name</label>
+            <input
+              type="text"
+              disabled={!isAdmin}
+              maxLength={80}
+              value={draft.whatsappTemplatePresent || ''}
+              onChange={(e) => setDraft({ ...draft, whatsappTemplatePresent: e.target.value })}
+              placeholder="attendance_present"
+              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-[#202B38] mb-1">Absent template name</label>
+            <input
+              type="text"
+              disabled={!isAdmin}
+              maxLength={80}
+              value={draft.whatsappTemplateAbsent || ''}
+              onChange={(e) => setDraft({ ...draft, whatsappTemplateAbsent: e.target.value })}
+              placeholder="attendance_absent"
+              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
+          <div className="flex-1">
+            <label className="block font-semibold text-[#202B38] mb-1 text-xs" htmlFor="whatsapp-test-phone">
+              Send Test Message
+            </label>
+            <input
+              id="whatsapp-test-phone"
+              type="tel"
+              disabled={!isAdmin || testBusy}
+              value={testPhone}
+              onChange={(e) => setTestPhone(e.target.value)}
+              placeholder="Meta test number, e.g. 98XXXXXXXX"
+              className="w-full h-9 px-2.5 bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-xs text-[#202B38]"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={!isAdmin || testBusy || !testPhone.trim()}
+            onClick={() => {
+              setTestBusy(true);
+              setTestResult('');
+              void sendWhatsAppTestMessage({
+                schoolId: ownerUid,
+                schoolName,
+                parentPhone: testPhone,
+                senderLabel: draft.whatsappSenderLabel,
+              })
+                .then((res) => {
+                  setTestResult(
+                    res.ok
+                      ? 'Test message accepted by Meta WhatsApp Cloud API.'
+                      : res.error || 'Test message could not be sent.'
+                  );
+                })
+                .finally(() => setTestBusy(false));
+            }}
+            className="h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] disabled:opacity-45 rounded-lg whitespace-nowrap"
+          >
+            {testBusy ? 'Sending...' : 'Send Test Message'}
+          </button>
+        </div>
+        {testResult && <p className="text-[11px] text-[#536477]">{testResult}</p>}
+
         <div className="pt-2 border-t border-[#E3E7EB]">
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-semibold text-[#202B38]">
-              Simulated Outbox &amp; Delivery Report ({notifications.length})
+              Recent WhatsApp delivery log ({schoolLogs.length})
             </p>
-            <span className="text-[11px] text-[#75808C]">Latest 200 entries</span>
+            <span className="text-[11px] text-[#75808C]">This school only</span>
           </div>
           <div className="overflow-x-auto border border-[#E3E7EB] rounded-lg">
             <table className="w-full text-left border-collapse min-w-[680px]">
@@ -347,34 +450,29 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
                 <tr className="bg-[#F5F6F7] border-b border-[#E3E7EB] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#536477]">
                   <th className="py-2 px-3">Date</th>
                   <th className="py-2 px-3">Student</th>
-                  <th className="py-2 px-3">Event</th>
-                  <th className="py-2 px-3">Masked Recipient</th>
-                  <th className="py-2 px-3">Consent</th>
-                  <th className="py-2 px-3">Simulated Status</th>
+                  <th className="py-2 px-3">Type</th>
+                  <th className="py-2 px-3">Parent Phone</th>
+                  <th className="py-2 px-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E7EB] text-xs">
-                {notifications.length === 0 ? (
+                {schoolLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-6 text-center text-[#75808C]">
-                      No simulated notification events recorded yet.
+                    <td colSpan={5} className="py-6 text-center text-[#75808C]">
+                      No WhatsApp notification attempts recorded yet.
                     </td>
                   </tr>
                 ) : (
-                  notifications.slice(0, 50).map((item) => (
+                  schoolLogs.slice(0, 50).map((item) => (
                     <tr key={item.id}>
-                      <td className="py-2 px-3 tabular-nums text-[#536477]">
-                        {item.dateKey}
+                      <td className="py-2 px-3 tabular-nums text-[#536477]">{item.attendanceDate}</td>
+                      <td className="py-2 px-3 font-semibold text-[#202B38]">
+                        {item.studentName}
+                        <span className="block text-[11px] font-normal text-[#75808C]">{item.className}</span>
                       </td>
-                      <td className="py-2 px-3 font-semibold text-[#202B38]">{item.studentName}</td>
-                      <td className="py-2 px-3 uppercase text-[11px] text-[#536477]">
-                        {item.eventType}
-                      </td>
-                      <td className="py-2 px-3 font-mono text-[#536477]">{item.maskedRecipient}</td>
-                      <td className="py-2 px-3">{item.consentVerified ? 'Verified' : 'Missing'}</td>
-                      <td className="py-2 px-3 font-mono text-[11px] text-[#536477]">
-                        {item.deliveryStatus} · {item.providerStatus}
-                      </td>
+                      <td className="py-2 px-3 uppercase text-[11px] text-[#536477]">{item.notificationType}</td>
+                      <td className="py-2 px-3 font-mono text-[#536477]">{item.parentPhone}</td>
+                      <td className="py-2 px-3 font-mono text-[11px] text-[#536477]">{item.deliveryStatus}</td>
                     </tr>
                   ))
                 )}

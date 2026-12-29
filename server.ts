@@ -219,6 +219,31 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
 
+  app.all('/api/send-attendance-whatsapp', async (req: Request, res: Response) => {
+    try {
+      const { handler } = await import('./netlify/functions/send-attendance-whatsapp.mjs');
+      const result = await handler({
+        httpMethod: req.method,
+        headers: {
+          authorization: String(req.headers.authorization || ''),
+        },
+        body: req.method === 'GET' || req.method === 'OPTIONS' ? '' : JSON.stringify(req.body || {}),
+      });
+      res.status(result.statusCode);
+      for (const [key, value] of Object.entries(result.headers || {})) {
+        res.setHeader(key, String(value));
+      }
+      res.send(result.body);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'WhatsApp service error';
+      res.status(200).json({
+        ok: false,
+        status: 'failed',
+        error: message,
+      });
+    }
+  });
+
   app.post('/api/smart-template', async (req: Request, res: Response) => {
     try {
       const claims = await verifyFirebaseBearerToken(req.headers.authorization);

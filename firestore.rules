@@ -836,6 +836,8 @@ service cloud.firestore {
             'entryStartTime', 'lateCutoffTime', 'autoPresentEnabled',
             'notificationPref', 'guardianConsentRequired',
             'defaultGuardianConsent', 'includeTeacherPhotos',
+            'whatsappEnabled', 'whatsappMode', 'whatsappSenderLabel',
+            'whatsappTemplatePresent', 'whatsappTemplateAbsent',
             'updatedAtIso', 'createdAt', 'updatedAt'
           ])
           && incoming().ownerId == request.auth.uid
@@ -849,6 +851,11 @@ service cloud.firestore {
           && incoming().guardianConsentRequired is bool
           && incoming().defaultGuardianConsent is bool
           && (!('includeTeacherPhotos' in incoming()) || incoming().includeTeacherPhotos is bool)
+          && (!('whatsappEnabled' in incoming()) || incoming().whatsappEnabled is bool)
+          && (!('whatsappMode' in incoming()) || incoming().whatsappMode in ['present_only', 'absent_only', 'both'])
+          && (!('whatsappSenderLabel' in incoming()) || (incoming().whatsappSenderLabel is string && incoming().whatsappSenderLabel.size() <= 80))
+          && (!('whatsappTemplatePresent' in incoming()) || (incoming().whatsappTemplatePresent is string && incoming().whatsappTemplatePresent.size() <= 80))
+          && (!('whatsappTemplateAbsent' in incoming()) || (incoming().whatsappTemplateAbsent is string && incoming().whatsappTemplateAbsent.size() <= 80))
           && incoming().updatedAtIso is string && incoming().updatedAtIso.size() <= 64
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -870,13 +877,20 @@ service cloud.firestore {
           && incoming().guardianConsentRequired is bool
           && incoming().defaultGuardianConsent is bool
           && (!('includeTeacherPhotos' in incoming()) || incoming().includeTeacherPhotos is bool)
+          && (!('whatsappEnabled' in incoming()) || incoming().whatsappEnabled is bool)
+          && (!('whatsappMode' in incoming()) || incoming().whatsappMode in ['present_only', 'absent_only', 'both'])
+          && (!('whatsappSenderLabel' in incoming()) || (incoming().whatsappSenderLabel is string && incoming().whatsappSenderLabel.size() <= 80))
+          && (!('whatsappTemplatePresent' in incoming()) || (incoming().whatsappTemplatePresent is string && incoming().whatsappTemplatePresent.size() <= 80))
+          && (!('whatsappTemplateAbsent' in incoming()) || (incoming().whatsappTemplateAbsent is string && incoming().whatsappTemplateAbsent.size() <= 80))
           && incoming().updatedAtIso is string && incoming().updatedAtIso.size() <= 64
           && hasParentUser(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'timezone', 'workingDays', 'holidays', 'entryStartTime',
             'lateCutoffTime', 'autoPresentEnabled', 'notificationPref',
             'guardianConsentRequired', 'defaultGuardianConsent',
-            'includeTeacherPhotos', 'updatedAtIso', 'updatedAt'
+            'includeTeacherPhotos', 'whatsappEnabled', 'whatsappMode',
+            'whatsappSenderLabel', 'whatsappTemplatePresent',
+            'whatsappTemplateAbsent', 'updatedAtIso', 'updatedAt'
           ]);
         allow delete: if false;
       }
@@ -1766,6 +1780,138 @@ service cloud.firestore {
     match /platformAdmins/{adminUid} {
       allow get: if hasVerifiedEmail() && isValidId(adminUid) && request.auth.uid == adminUid;
       allow list, create, update, delete: if false;
+    }
+
+    function isValidWhatsAppSchoolSettings(data, schoolId) {
+      return data.keys().hasAll([
+          'schoolId', 'schoolName', 'enabled', 'mode', 'senderLabel',
+          'templatePresent', 'templateAbsent', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'schoolId', 'schoolName', 'enabled', 'mode', 'senderLabel',
+          'templatePresent', 'templateAbsent', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.schoolId == schoolId
+        && isValidId(data.schoolId)
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 180
+        && data.enabled is bool
+        && data.mode in ['present_only', 'absent_only', 'both']
+        && data.senderLabel is string && data.senderLabel.size() <= 80
+        && data.templatePresent is string && data.templatePresent.size() <= 80
+        && data.templateAbsent is string && data.templateAbsent.size() <= 80
+        && data.updatedAtIso is string && data.updatedAtIso.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsAppLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'schoolName', 'studentId', 'studentName', 'className',
+          'rollNumber', 'parentPhone', 'attendanceDate', 'attendanceStatus',
+          'notificationType', 'messageText', 'templateName', 'deliveryStatus',
+          'metaMessageId', 'errorMessage', 'triggeredByUid', 'createdAtIso',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'schoolName', 'studentId', 'studentName', 'className',
+          'rollNumber', 'parentPhone', 'attendanceDate', 'attendanceStatus',
+          'notificationType', 'messageText', 'templateName', 'deliveryStatus',
+          'metaMessageId', 'errorMessage', 'triggeredByUid', 'createdAtIso',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == logId
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && isValidId(data.studentId)
+        && isValidId(data.triggeredByUid)
+        && data.schoolName is string && data.schoolName.size() <= 180
+        && data.studentName is string && data.studentName.size() <= 140
+        && data.className is string && data.className.size() <= 80
+        && data.rollNumber is string && data.rollNumber.size() <= 40
+        && data.parentPhone is string && data.parentPhone.size() <= 20
+        && data.attendanceDate is string && data.attendanceDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.attendanceStatus in ['present', 'late', 'absent']
+        && data.notificationType in ['present', 'absent']
+        && data.messageText is string && data.messageText.size() <= 500
+        && data.templateName is string && data.templateName.size() <= 80
+        && data.deliveryStatus in ['sent', 'failed', 'not_configured']
+        && data.metaMessageId is string && data.metaMessageId.size() <= 128
+        && data.errorMessage is string && data.errorMessage.size() <= 320
+        && data.createdAtIso is string && data.createdAtIso.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function canWriteSchoolWhatsApp(schoolId) {
+      return isValidId(schoolId) && (
+        (isVerifiedOwner(schoolId) && isSchoolAllowedAccess(schoolId) && isModuleEnabled(schoolId, 'attendance'))
+        || isActiveTeacher(schoolId)
+      );
+    }
+
+    // Per-school Parent WhatsApp ON/OFF + mode. Teachers may read their school flag.
+    match /whatsappSchoolSettings/{schoolId} {
+      allow get: if isValidId(schoolId) && (
+        (isVerifiedOwner(schoolId) && isSchoolAllowedAccess(schoolId))
+        || isActiveTeacher(schoolId)
+        || isPlatformSuperAdmin()
+      );
+      allow list: if isPlatformSuperAdmin();
+      allow create: if isVerifiedOwner(schoolId)
+        && isSchoolAllowedAccess(schoolId) && isModuleEnabled(schoolId, 'attendance')
+        && isValidWhatsAppSchoolSettings(incoming(), schoolId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && hasParentUser(schoolId);
+      allow update: if isVerifiedOwner(schoolId)
+        && isSchoolAllowedAccess(schoolId) && isModuleEnabled(schoolId, 'attendance')
+        && isValidWhatsAppSchoolSettings(incoming(), schoolId)
+        && incoming().schoolId == existing().schoolId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && hasParentUser(schoolId);
+      allow delete: if false;
+    }
+
+    // Append-only WhatsApp delivery audit. Schools see only their own rows.
+    match /whatsappNotificationLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isPlatformSuperAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && canWriteSchoolWhatsApp(resource.data.schoolId))
+      );
+      allow list: if isPlatformSuperAdmin()
+        || (
+          isVerifiedUser()
+          && resource.data.schoolId == request.auth.uid
+        )
+        || (
+          isVerifiedUser()
+          && canWriteSchoolWhatsApp(resource.data.schoolId)
+        );
+      allow create: if isValidId(logId)
+        && isValidWhatsAppLog(incoming(), logId)
+        && incoming().triggeredByUid == request.auth.uid
+        && canWriteSchoolWhatsApp(incoming().schoolId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(logId)
+        && existing().deliveryStatus != 'sent'
+        && incoming().id == existing().id
+        && incoming().schoolId == existing().schoolId
+        && incoming().studentId == existing().studentId
+        && incoming().attendanceDate == existing().attendanceDate
+        && incoming().notificationType == existing().notificationType
+        && incoming().createdAt == existing().createdAt
+        && incoming().triggeredByUid == request.auth.uid
+        && canWriteSchoolWhatsApp(existing().schoolId)
+        && incoming().deliveryStatus in ['sent', 'failed', 'not_configured']
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'deliveryStatus', 'metaMessageId', 'errorMessage', 'messageText',
+          'templateName', 'parentPhone', 'createdAtIso', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
 
     // Immutable append-only platform audit trail (Super Admin only).

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { PlatformOperationsPanel } from './PlatformOperationsPanel';
+import { WhatsAppNotificationsPanel } from './WhatsAppNotificationsPanel';
+import type { WhatsAppNotificationLog, WhatsAppSchoolSettings } from '../../types/whatsapp';
 import {
   AlertCircle,
   CheckCircle2,
@@ -30,6 +32,8 @@ interface SuperAdminConsoleViewProps {
     note: string;
   }) => Promise<void>;
   onLogout: () => void;
+  whatsappSettings?: WhatsAppSchoolSettings[];
+  whatsappLogs?: WhatsAppNotificationLog[];
 }
 
 type StatusFilter = 'all' | SchoolOnboardingStatus;
@@ -71,6 +75,8 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
   errorMsg,
   onUpdateSchoolStatus,
   onLogout,
+  whatsappSettings = [],
+  whatsappLogs = [],
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -171,9 +177,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         <div className="bg-white rounded-[10px] border border-[#E3E7EB] px-4 py-3 text-xs text-[#536477] flex items-start gap-2.5">
           <ShieldCheck className="w-4 h-4 text-[#25845A] shrink-0 mt-0.5" />
           <span>
-            This console reads only minimal <code className="font-mono text-[#24364B]">schoolSummaries</code>{' '}
-            aggregates. Raw student profiles, parent phone numbers, photos, QR tokens, and teacher
-            records remain isolated per school tenant.
+            School directory cards still use minimal <code className="font-mono text-[#24364B]">schoolSummaries</code>{' '}
+            aggregates. The WhatsApp Notifications section below is the operational audit of parent
+            attendance alerts, including student name, class, parent phone, and message preview.
           </span>
         </div>
 
@@ -382,6 +388,11 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         </section>
 
         <PlatformOperationsPanel schools={summaries} />
+        <WhatsAppNotificationsPanel
+          schools={summaries}
+          settings={whatsappSettings}
+          logs={whatsappLogs}
+        />
         {/* Immutable Platform Audit Log */}
         <section className="bg-white rounded-[12px] border border-[#E3E7EB] overflow-hidden">
           <div className="px-5 py-4 border-b border-[#E3E7EB]">

@@ -2290,6 +2290,7 @@ export default function App() {
               operators={[]}
               isTeacherPortal={true}
               teacherUserName={authUser?.displayName || authUser?.email || 'Teacher'}
+              teacherUserEmail={authUser?.email || ''}
               onTeacherLogout={handleLogout}
               classAssignments={teacherOwnAssignments}
               onScanPayload={handleAttendanceScan}

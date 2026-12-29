@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { AuthenticatedUser } from '../../types';
 import { normalizeSchoolCode } from '../../utils/saasCore';
+import { TeacherThemeToggle, useTeacherTheme } from './TeacherThemeToggle';
+import './teacher-flat.css';
 
 interface TeacherJoinCardProps {
   currentUser: AuthenticatedUser;
@@ -115,6 +117,8 @@ export const TeacherJoinCard: React.FC<TeacherJoinCardProps> = ({
     }
   };
 
+  const { theme, toggleTheme } = useTeacherTheme();
+
   const handleRefresh = async () => {
     if (!onRefreshStatus) return;
     setError('');
@@ -158,6 +162,9 @@ export const TeacherJoinCard: React.FC<TeacherJoinCardProps> = ({
                       ? 'Waiting for Class Assignment'
                       : 'Request Teacher Access'}
             </h1>
+          </div>
+          <div className="ml-auto shrink-0">
+            <TeacherThemeToggle theme={theme} onToggle={toggleTheme} />
           </div>
         </div>
 

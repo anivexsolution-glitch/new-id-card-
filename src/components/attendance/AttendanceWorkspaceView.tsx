@@ -51,6 +51,7 @@ interface AttendanceWorkspaceViewProps {
   operators: AttendanceOperator[];
   isTeacherPortal?: boolean;
   teacherUserName?: string;
+  teacherUserEmail?: string;
   onTeacherLogout?: () => void;
   teacherMemberships?: TeacherMembership[];
   classAssignments?: ClassTeacherAssignment[];
@@ -93,6 +94,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   operators,
   isTeacherPortal = false,
   teacherUserName,
+  teacherUserEmail,
   onTeacherLogout,
   teacherMemberships = [],
   classAssignments = [],
@@ -170,6 +172,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
         onForgotIdMark={onForgotIdMark}
         schoolName={schoolName}
         userName={teacherUserName}
+        userEmail={teacherUserEmail}
         onLogout={onTeacherLogout}
       >
         {effectiveSection === 'scanner' && (

@@ -39,6 +39,8 @@ import type {
 } from '../../types/saas';
 import { normalizeSchoolCode } from '../../utils/saasCore';
 import './teacher-login.css';
+import '../attendance/teacher-flat.css';
+import { TeacherThemeToggle, useTeacherTheme } from '../attendance/TeacherThemeToggle';
 
 export type { LoginIntent };
 
@@ -104,6 +106,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
     hasInviteCode ? 'teacher' : 'admin'
   );
   const selectedIntent: LoginIntent = teacherOnly ? 'teacher' : (controlledIntent ?? localIntent);
+  const teacherChrome = teacherOnly || selectedIntent === 'teacher';
+  const { theme, toggleTheme } = useTeacherTheme(teacherChrome);
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
 
   // Shared credentials
@@ -338,7 +342,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const anyBusy = isGoogleLoading || isEmailLoading || isResetLoading || isVerifyActionLoading;
 
   return (
-    <div className={`school-portal-shell ${teacherOnly ? 'teacher-login-shell' : 'bg-[#F5F6F7]'} flex flex-col justify-start sm:justify-center items-center px-3.5 sm:px-6 py-5 sm:py-10`}>
+    <div className={`school-portal-shell ${teacherChrome ? 'teacher-login-shell' : 'bg-[#F5F6F7]'} flex flex-col justify-start sm:justify-center items-center px-3.5 sm:px-6 py-5 sm:py-10`}>
       <div className="w-full max-w-[460px] min-w-0">
         {/* Brand Header */}
         <div className="flex items-center gap-3 mb-5">
@@ -374,6 +378,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
               {teacherOnly ? 'Teacher Attendance' : 'School Identity, ID Cards & Attendance'}
             </p>
           </div>
+          {teacherChrome && (
+            <div className="teacher-login-theme">
+              <TeacherThemeToggle theme={theme} onToggle={toggleTheme} />
+            </div>
+          )}
         </div>
 
         {/* Pending Email Verification Gate */}

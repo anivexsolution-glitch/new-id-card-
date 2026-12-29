@@ -202,6 +202,11 @@
     touch-action: pan-x pan-y;
     overscroll-behavior: none;
   }
+  html.teacher-theme-dark.teacher-android,
+  html.teacher-theme-dark.teacher-android body {
+    background: #0B0D12;
+    color: #F5F7FA;
+  }
   html.teacher-android .workspace-shell {
     padding-top: 0;
     padding-left: 0;

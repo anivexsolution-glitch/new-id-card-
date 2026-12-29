@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import { TEACHER_ANDROID } from './teacherAndroid';
+import { bootTeacherTheme } from './teacherTheme';
 import './index.css';
 
 if (TEACHER_ANDROID) {
@@ -11,6 +12,7 @@ if (TEACHER_ANDROID) {
   if (viewport) {
     viewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
   }
+  bootTeacherTheme();
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -100,3 +100,39 @@
 .teacher-login-footer a {
   color: #0F172A !important;
 }
+.teacher-login-theme {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+html.teacher-theme-dark .teacher-login-shell {
+  background:
+    radial-gradient(90% 70% at 12% -8%, rgba(56, 89, 168, 0.28) 0%, rgba(56, 89, 168, 0) 46%),
+    linear-gradient(165deg, #0B0D12 0%, #12151E 52%, #0B0D12 100%) !important;
+  color: #F5F7FA;
+}
+html.teacher-theme-dark .teacher-login-shell h1,
+html.teacher-theme-dark .teacher-login-shell h2,
+html.teacher-theme-dark .teacher-login-shell label,
+html.teacher-theme-dark .teacher-login-shell .text-\[\#202B38\] {
+  color: #F5F7FA !important;
+}
+html.teacher-theme-dark .teacher-login-shell .text-\[\#536477\],
+html.teacher-theme-dark .teacher-login-shell .text-\[\#75808C\],
+html.teacher-theme-dark .teacher-login-footer {
+  color: #A1A8B8 !important;
+}
+html.teacher-theme-dark .teacher-login-card,
+html.teacher-theme-dark .teacher-login-footer {
+  background: rgba(28, 30, 38, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+}
+html.teacher-theme-dark .teacher-login-shell input {
+  background: #1C1F2A !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #F5F7FA !important;
+}
+html.teacher-theme-dark .teacher-login-google {
+  background: #1C1F2A !important;
+  color: #F5F7FA !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}

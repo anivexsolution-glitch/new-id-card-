@@ -16,6 +16,8 @@ import {
   getLocalDateKey,
   parseClassSection,
 } from '../../utils/attendanceCore';
+import { TeacherClassReportCards, TeacherStudentReportCards } from './TeacherReportCards';
+import { TeacherStudentDetailModal } from './TeacherStudentDetailModal';
 
 interface AttendanceReportsPanelProps {
   students: Student[];
@@ -57,6 +59,7 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   const [yearMonth, setYearMonth] = useState<string>(todayKey.slice(0, 7));
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
 
   const classOptions = useMemo(() => {
     const set = new Set<string>();
@@ -195,6 +198,10 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
   const presentShare = summary && summary.totalStudents ? (summary.present / summary.totalStudents) * 100 : 0;
   const lateShare = summary && summary.totalStudents ? (summary.late / summary.totalStudents) * 100 : 0;
   const absentShare = summary && summary.totalStudents ? ((summary.absent + summary.notMarked) / summary.totalStudents) * 100 : 0;
+  const openStudentDetail = (studentId: string) => {
+    const match = students.find((student) => student.id === studentId) || null;
+    setSelectedStudent(match);
+  };
 
   return (
     <div className={'attendance-reports min-w-0 space-y-4' + (teacherLayout ? ' teacher-reports' : '')}>
@@ -347,8 +354,26 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
           </span>
         </div>
 
-        <p className="attendance-scroll-hint no-print">Swipe horizontally to see all report columns.</p>
-        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Attendance report table">
+        {teacherLayout && (
+          <div className="teacher-report-table-wrap no-print">
+            {byStudent ? (
+              <TeacherStudentReportCards
+                dailyRows={dailyStudentRows}
+                monthlyRows={monthlyStudentRows}
+                monthly={isMonthly}
+                onSelectStudent={openStudentDetail}
+              />
+            ) : (
+              <TeacherClassReportCards
+                dailyRows={dailyClassRows}
+                monthlyRows={monthlyClassRows}
+                monthly={isMonthly}
+              />
+            )}
+          </div>
+        )}
+        {!teacherLayout && <p className="attendance-scroll-hint no-print">Swipe horizontally to see all report columns.</p>}
+        <div className={'overflow-x-auto' + (teacherLayout ? ' teacher-report-print-table' : '')} tabIndex={0} role="region" aria-label="Attendance report table">
           {reportTab === 'daily_class' && (
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
@@ -524,6 +549,14 @@ export const AttendanceReportsPanel: React.FC<AttendanceReportsPanelProps> = ({
           )}
         </div>
       </div>
+      {teacherLayout && selectedStudent && (
+        <TeacherStudentDetailModal
+          student={selectedStudent}
+          records={records}
+          today={todayKey}
+          onClose={() => setSelectedStudent(null)}
+        />
+      )}
     </div>
   );
 };

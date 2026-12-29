@@ -67,7 +67,7 @@ try {
   Push-Location $PSScriptRoot
   try { Invoke-Checked (Join-Path $PSScriptRoot 'gradlew.bat') @('--no-daemon',':app:assembleRelease') }
   finally { Pop-Location }
-  $apk=Join-Path $OutputDirectory 'ScholarCard-Teacher-1.0.4.apk'
+  $apk=Join-Path $OutputDirectory 'ScholarCard-Teacher-1.0.5.apk'
   $builtApk=Join-Path $PSScriptRoot 'app/build/outputs/apk/release/app-release.apk'
   if (!(Test-Path $builtApk)) { throw 'Gradle completed without producing the teacher APK.' }
   Copy-Item -LiteralPath $builtApk -Destination $apk -Force

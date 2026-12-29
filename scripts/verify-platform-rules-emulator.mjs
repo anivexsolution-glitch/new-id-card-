@@ -236,7 +236,10 @@ try {
   await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords','att_'+compact+'_'+marked),{...record,id:'att_'+compact+'_'+marked,studentId:marked,createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   const otherRid='att_'+compact+'_'+other;
   await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords',otherRid),{...record,id:otherRid,studentId:other,classSlug:'class_9_b',sessionId:'ses_'+compact+'_class_9_b',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
-  await assertFails(setDoc(doc(teacherOther,'users','school_a','attendanceRecords',otherRid),{...record,id:otherRid,studentId:other,classSlug:'class_9_b',sessionId:'ses_'+compact+'_class_9_b',markedByUid:'teacher_other',markedByEmail:'teacher_other@qa.example',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await env.withSecurityRulesDisabled(async c=>{
+    await setDoc(doc(c.firestore(),'users','school_a','teacherRoster','std_fid_cross'),{ownerId:'school_a',studentId:'std_fid_cross',classSlug,classKey:'Class I - A',cardStatus:'active'});
+  });
+  await assertFails(setDoc(doc(teacherOther,'users','school_a','attendanceRecords','att_'+compact+'_std_fid_cross'),{...record,id:'att_'+compact+'_std_fid_cross',studentId:'std_fid_cross',markedByUid:'teacher_other',markedByEmail:'teacher_other@qa.example',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   await env.withSecurityRulesDisabled(async c=>{
     const d=c.firestore();
     await setDoc(doc(d,'users','school_a','teacherRoster','std_fid_after'),{ownerId:'school_a',studentId:'std_fid_after',classSlug,classKey:'Class I - A',cardStatus:'active'});

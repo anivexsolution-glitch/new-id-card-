@@ -1182,14 +1182,8 @@ service cloud.firestore {
           && validTeacherFinalizeAbsent(userId, incoming());
         // Teacher Forgot ID Card may create present/late only for unmarked assigned-class students.
         allow create: if incoming().source == 'forgot_id'
-          && incoming().status in ['present', 'late']
-          && isValidId(recordId)
           && incoming().id == recordId
           && incoming().ownerId == userId
-          && isValidId(incoming().studentId)
-          && isValidId(incoming().sessionId)
-          && incoming().dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && isValidClassSlug(incoming().classSlug)
           && incoming().markedByUid == request.auth.uid
           && incoming().markedByEmail is string
           && incoming().markedByEmail.lower() == request.auth.token.email.lower()

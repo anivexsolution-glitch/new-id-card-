@@ -72,6 +72,7 @@ check(!/WHATSAPP_TOKEN\s*=\s*['"][^'"]+['"]/.test(fn), 'function does not hardco
 check(fn.includes('accounts:lookup'), 'function verifies Firebase ID tokens');
 check(fn.includes('not_configured'), 'function returns not_configured instead of failing attendance');
 check(fn.includes('graph.facebook.com'), 'function calls Meta WhatsApp Cloud API');
+check(!/(?:const|let|var)\s+__dirname\b/.test(fn), 'function does not declare __dirname, which Netlify esbuild already injects');
 
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
 check(rules.includes('match /whatsappNotificationLogs/{logId}'), 'firestore.rules declares whatsappNotificationLogs');

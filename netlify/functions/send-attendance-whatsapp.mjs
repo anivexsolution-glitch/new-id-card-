@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Keep this name off __dirname/__filename. Netlify's esbuild ESM banner already
+// declares those identifiers, and a second declaration crashes the function on load.
+const functionDir = path.dirname(fileURLToPath(import.meta.url));
 
 function json(statusCode, body) {
   return {
@@ -20,7 +22,7 @@ function json(statusCode, body) {
 function readFirebaseConfig() {
   const candidates = [
     path.join(process.cwd(), 'firebase-applet-config.json'),
-    path.join(__dirname, '../../firebase-applet-config.json'),
+    path.join(functionDir, '../../firebase-applet-config.json'),
   ];
   for (const candidate of candidates) {
     try {

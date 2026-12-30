@@ -9,6 +9,7 @@ Use a supported Node.js version (22.12+; current dependencies may require a late
 - `npm run lint` — TypeScript verification.
 - `npm run build` — production static build.
 - `npm run test:offline` — synthetic policy, QR, billing, and attendance checks.
+- `npm run test:functions` — bundle Netlify functions and confirm they load.
 - `npm run test:rules` — demo-only Firestore rules emulator tests.
 - `npm run test:browser` — demo-only Auth/Firestore + Chromium end-to-end tests (see release notes for prerequisites).
 

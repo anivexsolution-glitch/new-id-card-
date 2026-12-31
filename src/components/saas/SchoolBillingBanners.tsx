@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   billStatus,
   money,
@@ -8,31 +7,76 @@ import {
   type PlatformNotice,
 } from '../../utils/platformBillingCore';
 import {
+  subscribeBannerVisibility,
   subscribeBills,
   subscribeNotices,
-  subscribePlatformBillingSettings,
+  subscribeSchoolPaymentSubmissions,
 } from '../../utils/platformOperationsFirestore';
-import { buildUpiPayUri, type PlatformBillingSettings } from '../../utils/platformUpi';
+import {
+  DEFAULT_BANNER_VISIBILITY,
+  latestSubmissionForMonth,
+  resolveBannerEnabled,
+  type BannerVisibilitySettings,
+  type PaymentSubmission,
+  type SchoolBannerOverride,
+} from '../../utils/platformPaymentCore';
+
+const DISMISS_NOTICE = 'scp_banner_dismiss_announcement';
+const DISMISS_BILLING = 'scp_banner_dismiss_billing';
+
+function readDismissed(key: string): boolean {
+  try {
+    return window.sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeDismissed(key: string) {
+  try {
+    window.sessionStorage.setItem(key, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function openPayBillPage() {
+  window.location.assign('/pay-bill');
+}
 
 export function SchoolBillingBanners({ schoolId }: { schoolId: string }) {
   const [bills, setBills] = useState<MonthlyBill[]>([]);
   const [allNotices, setAllNotices] = useState<PlatformNotice[]>([]);
   const [ownNotices, setOwnNotices] = useState<PlatformNotice[]>([]);
-  const [settings, setSettings] = useState<PlatformBillingSettings | null>(null);
-  const [qrUrl, setQrUrl] = useState('');
-  const [payOpen, setPayOpen] = useState(false);
+  const [submissions, setSubmissions] = useState<PaymentSubmission[]>([]);
+  const [globalBanners, setGlobalBanners] = useState<BannerVisibilitySettings>(DEFAULT_BANNER_VISIBILITY);
+  const [schoolBanners, setSchoolBanners] = useState<SchoolBannerOverride | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(() => readDismissed(DISMISS_NOTICE));
+  const [billingDismissed, setBillingDismissed] = useState(() => readDismissed(DISMISS_BILLING));
 
   useEffect(() => {
     if (!schoolId) return;
     const unsubBills = subscribeBills(schoolId, setBills, () => setBills([]));
     const unsubAll = subscribeNotices('all', setAllNotices, () => setAllNotices([]));
     const unsubOwn = subscribeNotices(schoolId, setOwnNotices, () => setOwnNotices([]));
-    const unsubSettings = subscribePlatformBillingSettings(setSettings, () => setSettings(null));
+    const unsubSubs = subscribeSchoolPaymentSubmissions(schoolId, setSubmissions, () => setSubmissions([]));
+    const unsubBanners = subscribeBannerVisibility(
+      schoolId,
+      ({ global, school }) => {
+        setGlobalBanners(global);
+        setSchoolBanners(school);
+      },
+      () => {
+        setGlobalBanners(DEFAULT_BANNER_VISIBILITY);
+        setSchoolBanners(null);
+      }
+    );
     return () => {
       unsubBills();
       unsubAll();
       unsubOwn();
-      unsubSettings();
+      unsubSubs();
+      unsubBanners();
     };
   }, [schoolId]);
 
@@ -48,82 +92,87 @@ export function SchoolBillingBanners({ schoolId }: { schoolId: string }) {
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.month.localeCompare(b.month))[0];
   }, [bills]);
 
+  const showAnnouncement =
+    Boolean(latestNotice) &&
+    !noticeDismissed &&
+    resolveBannerEnabled(globalBanners.announcementEnabled, schoolBanners?.announcementEnabled);
+  const showBilling =
+    Boolean(dueBill) &&
+    !billingDismissed &&
+    resolveBannerEnabled(globalBanners.billingEnabled, schoolBanners?.billingEnabled);
+
   const outstanding = dueBill ? remainingPaise(dueBill) : 0;
-  const upiUri =
-    dueBill && settings?.upiId
-      ? buildUpiPayUri({
-          upiId: settings.upiId,
-          amountPaise: outstanding,
-          payeeName: settings.payeeName,
-          note: `ScholarCard ${dueBill.month}`,
-        })
-      : '';
+  const latestSubmission = dueBill ? latestSubmissionForMonth(submissions, dueBill.month) : undefined;
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!upiUri) {
-      setQrUrl('');
-      return;
-    }
-    void QRCode.toDataURL(upiUri, { margin: 1, width: 220 }).then((url) => {
-      if (!cancelled) setQrUrl(url);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [upiUri]);
-
-  if (!latestNotice && !dueBill) return null;
+  if (!showAnnouncement && !showBilling) return null;
 
   return (
-    <div className="no-print space-y-2 px-2.5 sm:px-6 pt-2">
-      {latestNotice && (
+    <div className="no-print space-y-1 px-2.5 sm:px-6 pt-1.5">
+      {showAnnouncement && latestNotice && (
         <section
-          className="rounded-lg border border-[#B9D4F5] bg-[#EAF3FF] px-3 py-2.5 text-sm text-[#1E3A5F]"
+          className="flex items-center gap-2 rounded-md border border-[#B9D4F5] bg-[#EAF3FF] px-2.5 py-1 text-[12px] leading-tight text-[#1E3A5F]"
           aria-label="Platform announcement"
         >
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#2B5F9E]">Announcement</p>
-          <p className="font-semibold mt-0.5">{latestNotice.title}</p>
-          <p className="text-xs mt-1 whitespace-pre-wrap">{latestNotice.body}</p>
-        </section>
-      )}
-      {dueBill && (
-        <section
-          className="rounded-lg border border-[#F0B4B4] bg-[#FDECEC] px-3 py-2.5 text-sm text-[#8A1F1F]"
-          aria-label="Billing status"
-        >
-          <p className="text-[11px] font-semibold uppercase tracking-wide">Billing status</p>
-          <p className="font-semibold mt-0.5">
-            {billStatus(dueBill)} · {dueBill.month} · Due {dueBill.dueDate} · Outstanding {money(outstanding)}
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#2B5F9E]">Announcement</span>
+          <p className="min-w-0 flex-1 truncate">
+            <span className="font-semibold">{latestNotice.title}</span>
+            {latestNotice.body ? <span className="text-[#2B5F9E]"> · {latestNotice.body}</span> : null}
           </p>
           <button
             type="button"
-            className="mt-2 min-h-[40px] rounded-lg bg-[#C44949] px-3 py-1.5 text-xs font-semibold text-white"
-            onClick={() => setPayOpen((open) => !open)}
+            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[#2B5F9E] hover:bg-white/70"
+            aria-label="Dismiss announcement"
+            onClick={() => {
+              writeDismissed(DISMISS_NOTICE);
+              setNoticeDismissed(true);
+            }}
           >
-            {payOpen ? 'Hide UPI payment' : 'Pay this bill'}
+            Dismiss
           </button>
-          {payOpen && (
-            <div className="mt-3 rounded-lg border border-[#F0B4B4] bg-white p-3 text-[#202B38]">
-              {settings?.upiId ? (
-                <div className="flex flex-col sm:flex-row gap-3 items-start">
-                  {qrUrl && <img src={qrUrl} alt="Super Admin UPI QR code" className="w-[180px] h-[180px] rounded-lg border border-[#E3E7EB]" />}
-                  <div className="min-w-0">
-                    <p className="text-xs text-[#536477]">Pay {money(outstanding)} to {settings.payeeName || 'Anivex Solution'}</p>
-                    <p className="mt-1 font-semibold break-all">UPI ID: {settings.upiId}</p>
-                    <p className="mt-2 text-xs text-[#536477]">
-                      Scan the QR in any UPI app, or pay the UPI ID directly. After payment, share the UTR with Anivex Solution so Super Admin can record the receipt.
-                    </p>
-                    <a className="inline-flex mt-2 text-sm font-semibold text-[#C44949] underline" href={upiUri}>
-                      Open UPI app
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-[#8A1F1F]">Super Admin has not saved a UPI ID yet. Contact Anivex Solution to complete payment.</p>
-              )}
-            </div>
+        </section>
+      )}
+      {showBilling && dueBill && (
+        <section
+          className="flex flex-wrap items-center gap-2 rounded-md border border-[#F0B4B4] bg-[#FDECEC] px-2.5 py-1 text-[12px] leading-tight text-[#8A1F1F]"
+          aria-label="Billing status"
+        >
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide">Billing</span>
+          <p className="min-w-0 flex-1 truncate font-semibold">
+            {latestSubmission?.status === 'pending'
+              ? `Submitted – awaiting verification · ${dueBill.month} · ${money(outstanding)}`
+              : latestSubmission?.status === 'rejected'
+                ? `Rejected · ${latestSubmission.rejectReason || 'Payment not verified'} · ${dueBill.month} · ${money(outstanding)}`
+                : `${billStatus(dueBill)} · ${dueBill.month} · Due ${dueBill.dueDate} · Outstanding ${money(outstanding)}`}
+          </p>
+          {latestSubmission?.status !== 'pending' && (
+            <button
+              type="button"
+              className="shrink-0 rounded bg-[#C44949] px-2 py-0.5 text-[11px] font-semibold text-white"
+              onClick={openPayBillPage}
+            >
+              Pay this bill
+            </button>
           )}
+          {latestSubmission?.status === 'pending' && (
+            <button
+              type="button"
+              className="shrink-0 rounded border border-[#C44949] px-2 py-0.5 text-[11px] font-semibold text-[#8A1F1F]"
+              onClick={openPayBillPage}
+            >
+              View status
+            </button>
+          )}
+          <button
+            type="button"
+            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold text-[#8A1F1F] hover:bg-white/70"
+            aria-label="Dismiss billing banner"
+            onClick={() => {
+              writeDismissed(DISMISS_BILLING);
+              setBillingDismissed(true);
+            }}
+          >
+            Dismiss
+          </button>
         </section>
       )}
     </div>

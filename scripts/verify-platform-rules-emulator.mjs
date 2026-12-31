@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
+import {createHash} from 'node:crypto';
 import {collection,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,writeBatch,serverTimestamp} from 'firebase/firestore';
 const env=await initializeTestEnvironment({projectId:'demo-scholarcardpro',firestore:{host:'127.0.0.1',port:8080,rules:fs.readFileSync('firestore.rules','utf8')}});
 const ctx=(uid,verified=true,extra={})=>env.authenticatedContext(uid,{email:`${uid}@qa.example`,email_verified:verified,...extra}).firestore();
@@ -301,6 +302,57 @@ try {
   await assertSucceeds(getDoc(doc(a,'platformSettings','billing')));
   await assertFails(setDoc(doc(a,'platformSettings','billing'),{upiId:'hack@oksbi',payeeName:'Anivex Solution',updatedAtIso:new Date().toISOString(),updatedBy:'school_a',updatedAt:serverTimestamp()}));
   await assertFails(getDoc(doc(teacher,'platformSettings','billing')));
+ });
+ const utrKey=(utr)=>createHash('sha256').update(String(utr).trim().toUpperCase().toLowerCase()).digest('hex');
+ const submitSchoolPayment=async(db,school,month,utr,amountPaise,dueDate)=>{
+  const key=utrKey(utr);const submission=doc(collection(db,'platformPaymentSubmissions'));
+  const batch=writeBatch(db);
+  batch.set(submission,{id:submission.id,schoolId:school,month,amountPaise,dueDate,utr:String(utr).trim().toUpperCase(),utrKey:key,submittedBy:school,submittedByEmail:`${school}@qa.example`,status:'pending',rejectReason:'',reviewedBy:'',createdAt:serverTimestamp()});
+  batch.set(doc(db,'platformUtrClaims',key),{utr:String(utr).trim().toUpperCase(),utrKey:key,schoolId:school,submissionId:submission.id,status:'pending',updatedAt:serverTimestamp()});
+  batch.set(doc(db,'platformPaymentLocks',`${school}_${month}`),{schoolId:school,month,submissionId:submission.id,status:'pending',updatedAt:serverTimestamp()});
+  await batch.commit();
+  return submission.id;
+ };
+ await test('Super Admin can toggle banners; school cannot',async()=>{
+  await assertSucceeds(setDoc(doc(sa,'platformBannerSettings','global'),{announcementEnabled:false,billingEnabled:true,updatedAtIso:new Date().toISOString(),updatedBy:'platform_ops',updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(a,'platformBannerSettings','global')));
+  await assertFails(setDoc(doc(a,'platformBannerSettings','global'),{announcementEnabled:true,billingEnabled:true,updatedAtIso:new Date().toISOString(),updatedBy:'school_a',updatedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(doc(sa,'platformBannerSchools','school_a'),{schoolId:'school_a',announcementEnabled:true,billingEnabled:false,updatedAtIso:new Date().toISOString(),updatedBy:'platform_ops',updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(a,'platformBannerSchools','school_a')));
+  await assertFails(getDoc(doc(b,'platformBannerSchools','school_a')));
+  await assertFails(setDoc(doc(a,'platformBannerSchools','school_a'),{schoolId:'school_a',announcementEnabled:true,billingEnabled:true,updatedAtIso:new Date().toISOString(),updatedBy:'school_a',updatedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(doc(sa,'platformBannerSettings','global'),{announcementEnabled:true,billingEnabled:true,updatedAtIso:new Date().toISOString(),updatedBy:'platform_ops',updatedAt:serverTimestamp()}));
+  await assertSucceeds(deleteDoc(doc(sa,'platformBannerSchools','school_a')));
+ });
+ await test('School can submit own UTR payment; cannot mark bill paid or spoof another school',async()=>{
+  await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(bill(d,'school_a','2027-02'),{schoolId:'school_a',month:'2027-02',amountPaise:15000,paidPaise:0,dueDate:'2027-02-28',note:'',lastPaymentId:'',createdBy:'platform_ops',createdAt:new Date(),updatedAt:new Date()});});
+  const id=await submitSchoolPayment(a,'school_a','2027-02','123456789012',15000,'2027-02-28');
+  await assertSucceeds(getDoc(doc(a,'platformPaymentSubmissions',id)));
+  await assertFails(getDoc(doc(b,'platformPaymentSubmissions',id)));
+  await assertFails(updateDoc(doc(a,'platformPaymentSubmissions',id),{status:'verified',reviewedBy:'school_a',reviewedAt:serverTimestamp(),rejectReason:''}));
+  await assertFails(updateDoc(bill(a,'school_a','2027-02'),{paidPaise:15000,lastPaymentId:'payment_x',updatedAt:serverTimestamp()}));
+  await assertFails(submitSchoolPayment(b,'school_a','2027-02','999999999999',15000,'2027-02-28'));
+  await assertFails(submitSchoolPayment(a,'school_a','2027-02','123456789012',15000,'2027-02-28'));
+  await assertFails(submitSchoolPayment(a,'school_a','2027-02','555555555555',14000,'2027-02-28'));
+ });
+ await test('Super Admin verify marks bill paid; reject lets school resubmit',async()=>{
+  const pending=(await getDocs(collection(sa,'platformPaymentSubmissions'))).docs.find(d=>d.data().month==='2027-02'&&d.data().status==='pending');
+  assert.ok(pending);
+  await assertSucceeds(updateDoc(doc(sa,'platformPaymentSubmissions',pending.id),{status:'rejected',rejectReason:'UTR mismatch',reviewedBy:'platform_ops',reviewedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(sa,'platformUtrClaims',utrKey('123456789012')),{status:'rejected',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(sa,'platformPaymentLocks','school_a_2027-02'),{status:'rejected',updatedAt:serverTimestamp()}));
+  const resubmit=await submitSchoolPayment(a,'school_a','2027-02','123456789012',15000,'2027-02-28');
+  const key=utrKey('123456789012');
+  const payId=`payment_${key}`;
+  const batch=writeBatch(sa);
+  batch.set(doc(bill(sa,'school_a','2027-02'),'payments',payId),{id:payId,amountPaise:15000,reference:'123456789012',note:'Verified school UTR submission',actorUid:'platform_ops',createdAt:serverTimestamp()});
+  batch.update(bill(sa,'school_a','2027-02'),{paidPaise:15000,lastPaymentId:payId,updatedAt:serverTimestamp()});
+  batch.update(doc(sa,'platformPaymentSubmissions',resubmit),{status:'verified',rejectReason:'',reviewedBy:'platform_ops',reviewedAt:serverTimestamp()});
+  batch.update(doc(sa,'platformUtrClaims',key),{status:'verified',updatedAt:serverTimestamp()});
+  batch.update(doc(sa,'platformPaymentLocks','school_a_2027-02'),{status:'verified',updatedAt:serverTimestamp()});
+  await assertSucceeds(batch.commit());
+  assert.equal((await getDoc(bill(a,'school_a','2027-02'))).data().paidPaise,15000);
+  await assertFails(updateDoc(doc(a,'platformPaymentSubmissions',resubmit),{amountPaise:1}));
  });
  await test('Teacher manual attendance is denied until the school enables the toggle',async()=>{
   const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

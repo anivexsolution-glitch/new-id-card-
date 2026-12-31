@@ -167,7 +167,52 @@ async function main() {
       })
     );
 
-    // 8. Legacy owner without schoolSummaries doc retains settings access
+    // 8. Token backfill succeeds for a legacy student missing newer required profile fields
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'users', 'legacy_owner'), {
+        uid: 'legacy_owner',
+        email: 'legacy@qa.example',
+        displayName: 'Legacy Admin',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await setDoc(doc(db, 'users', 'legacy_owner', 'settings', 'school'), {
+        ownerId: 'legacy_owner',
+        schoolName: 'R.S. Public School',
+      });
+      await setDoc(doc(db, 'users', 'legacy_owner', 'students', 'legacy_incomplete'), {
+        id: 'legacy_incomplete',
+        ownerId: 'legacy_owner',
+        name: 'Legacy Incomplete',
+        classGrade: '8-A',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    });
+    const legacyDbForTokens = testEnv
+      .authenticatedContext('legacy_owner', { email: 'legacy@qa.example', email_verified: true })
+      .firestore();
+    const { updateDoc } = await import('firebase/firestore');
+    const legacyToken = 'L'.repeat(43);
+    await assertSucceeds(
+      updateDoc(doc(legacyDbForTokens, 'users', 'legacy_owner', 'students', 'legacy_incomplete'), {
+        attendanceToken: legacyToken,
+        attendanceTokenVersion: 1,
+        attendanceTokenAssignedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(qa2Db, 'users', 'legacy_owner', 'students', 'legacy_incomplete'), {
+        attendanceToken: 'M'.repeat(43),
+        attendanceTokenVersion: 1,
+        attendanceTokenAssignedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    // 9. Legacy owner without schoolSummaries doc retains settings access
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await setDoc(doc(db, 'users', 'legacy_owner'), {

@@ -31,6 +31,7 @@ import {
   shouldSendWhatsAppForMode,
   whatsappSettingsFromConfig,
 } from './whatsappCore';
+import { getLocalDateKey } from './attendanceCore';
 
 const SETTINGS_COLLECTION = 'whatsappSchoolSettings';
 const LOGS_COLLECTION = 'whatsappNotificationLogs';
@@ -297,7 +298,7 @@ export async function sendWhatsAppTestMessage(params: {
     className: 'Test Class',
     rollNumber: '00',
     parentPhone: params.parentPhone,
-    attendanceDate: new Date().toISOString().slice(0, 10),
+    attendanceDate: getLocalDateKey(new Date(), 'Asia/Kolkata'),
     attendanceStatus: 'present',
     notificationType: 'present',
     markedTimeLocal: '',

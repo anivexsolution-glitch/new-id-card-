@@ -47,7 +47,15 @@ export const parseExcelFile = async (file: File): Promise<ParsedWorkbook> => {
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const isCsv =
+          /\.csv$/i.test(file.name) ||
+          file.type === 'text/csv' ||
+          (data.length > 0 && data[0] !== 0x50 && data[0] !== 0xd0);
+        // CSV dates such as 05/03/2010 must stay DD/MM/YYYY text. SheetJS otherwise
+        // treats them as US MM/DD and swaps day/month when both are <= 12.
+        const workbook = isCsv
+          ? XLSX.read(new TextDecoder('utf-8').decode(data), { type: 'string', raw: true })
+          : XLSX.read(data, { type: 'array', cellDates: true });
 
         const sheetNames = workbook.SheetNames;
         if (!sheetNames || sheetNames.length === 0) {
@@ -56,7 +64,7 @@ export const parseExcelFile = async (file: File): Promise<ParsedWorkbook> => {
 
         const activeSheet = sheetNames[0];
         const worksheet = workbook.Sheets[activeSheet];
-        const rawJson: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false });
+        const rawJson: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: isCsv });
 
         if (rawJson.length === 0) {
           // Check if at least headers exist
@@ -64,19 +72,24 @@ export const parseExcelFile = async (file: File): Promise<ParsedWorkbook> => {
           return resolve({
             sheetNames,
             activeSheet,
-            headers: (headerRow || []).map(String),
+            headers: (headerRow || []).map((header) => String(header).trim()),
             rows: [],
             fileName: file.name,
           });
         }
 
-        const headers = Object.keys(rawJson[0]);
+        const headers = Object.keys(rawJson[0]).map((header) => String(header).trim());
+        const rows = rawJson.map((row) => {
+          const next: Record<string, unknown> = {};
+          for (const [key, value] of Object.entries(row)) next[String(key).trim()] = value;
+          return next;
+        });
 
         resolve({
           sheetNames,
           activeSheet,
           headers,
-          rows: rawJson,
+          rows,
           fileName: file.name,
         });
       } catch (err: any) {
@@ -93,8 +106,13 @@ export const switchSheet = (workbookData: ArrayBuffer, sheetName: string): { hea
   const workbook = XLSX.read(workbookData, { type: 'array', cellDates: true });
   const worksheet = workbook.Sheets[sheetName];
   const rawJson: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false });
-  const headers = rawJson.length > 0 ? Object.keys(rawJson[0]) : [];
-  return { headers, rows: rawJson };
+  const headers = rawJson.length > 0 ? Object.keys(rawJson[0]).map((header) => String(header).trim()) : [];
+  const rows = rawJson.map((row) => {
+    const next: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(row)) next[String(key).trim()] = value;
+    return next;
+  });
+  return { headers, rows };
 };
 
 // Smart heuristic auto-mapping
@@ -127,7 +145,7 @@ export const autoDetectColumnMapping = (headers: string[]): ColumnMapping => {
       mapping.motherName = h;
     } else if (!mapping.contactNumber && (c.includes('contact') || c.includes('phone') || c.includes('mobile') || c === 'phoneno')) {
       mapping.contactNumber = h;
-    } else if (!mapping.dob && (c === 'dob' || c.includes('birth') || c === 'dateofbirth')) {
+    } else if (!mapping.dob && (c === 'dob' || c.includes('dob') || c.includes('birth') || c === 'dateofbirth')) {
       mapping.dob = h;
     } else if (!mapping.address && (c.includes('address') || c === 'residence' || c === 'location')) {
       mapping.address = h;
@@ -152,6 +170,12 @@ export const autoDetectColumnMapping = (headers: string[]): ColumnMapping => {
 // Normalize Indian Date Format DD/MM/YYYY
 export const normalizeDateFormat = (rawDate: any): string => {
   if (!rawDate) return '';
+  if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+    const d = String(rawDate.getUTCDate()).padStart(2, '0');
+    const m = String(rawDate.getUTCMonth() + 1).padStart(2, '0');
+    const y = rawDate.getUTCFullYear();
+    return `${d}/${m}/${y}`;
+  }
   const str = String(rawDate).trim();
   if (!str) return '';
 

@@ -70,6 +70,8 @@ const fn = fs.readFileSync(path.join(root, 'netlify/functions/send-attendance-wh
 check(fn.includes('WHATSAPP_TOKEN') && fn.includes('WHATSAPP_PHONE_NUMBER_ID'), 'function reads Meta credentials from environment variables');
 check(!/WHATSAPP_TOKEN\s*=\s*['"][^'"]+['"]/.test(fn), 'function does not hardcode a WhatsApp token');
 check(fn.includes('accounts:lookup'), 'function verifies Firebase ID tokens');
+check(fn.includes('callerCanAccessSchool'), 'function authorizes school owner or active teacher before send');
+check(fn.includes('allowedOrigin'), 'function restricts CORS to known app origins');
 check(fn.includes('not_configured'), 'function returns not_configured instead of failing attendance');
 check(fn.includes('graph.facebook.com'), 'function calls Meta WhatsApp Cloud API');
 

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SchoolAccountPanel } from './PlatformOperationsPanel';
 import { SchoolBillingBanners } from './SchoolBillingBanners';
-import { ArrowRight, Building2, CalendarCheck, CreditCard, Lock, LogOut } from 'lucide-react';
+import { ArrowRight, Building2, CalendarCheck, CreditCard, Lock, LogOut, Moon, Sun } from 'lucide-react';
+import { persistTextScale, readStoredTextScale } from '../../adminTheme';
 import type { ActiveModule, SchoolEnabledModules } from '../../types/saas';
 
 interface ModuleSelectorViewProps {
@@ -14,6 +15,8 @@ interface ModuleSelectorViewProps {
   enabledModules?: SchoolEnabledModules;
   onSelectModule: (module: Exclude<ActiveModule, 'none'>) => void;
   onLogout: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 /** Intentionally separate from module navigation; no data from either module is shown here. */
@@ -27,8 +30,12 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
   enabledModules = { idMaker: true, attendance: true },
   onSelectModule,
   onLogout,
+  theme = 'light',
+  onToggleTheme,
 }) => {
   const [enrollOpen, setEnrollOpen] = useState(false);
+  const [textScale, setTextScale] = useState<number>(() => readStoredTextScale());
+  useEffect(() => { persistTextScale(textScale); }, [textScale]);
   const [enrollCode, setEnrollCode] = useState(legacySchoolCode);
   const [enrollBusy, setEnrollBusy] = useState(false);
   const [enrollError, setEnrollError] = useState('');
@@ -36,7 +43,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
     {
       id: 'id_maker' as const,
       title: 'The ID Maker',
-      description: 'Manage students, design ID cards, import Excel files and print in bulk.',
+      description: 'Students, ID cards, import, and print.',
       icon: CreditCard,
       enabled: enabledModules.idMaker !== false,
       action: 'Open ID Maker',
@@ -45,7 +52,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
     {
       id: 'attendance' as const,
       title: 'Student Attendance',
-      description: 'Scan QR cards, manage class registers, assign teachers and review reports.',
+      description: 'QR attendance, registers, teachers, and reports.',
       icon: CalendarCheck,
       enabled: enabledModules.attendance !== false,
       action: 'Open Attendance',
@@ -54,7 +61,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
   ];
 
   return (
-    <div className="school-portal-shell bg-[#F5F6F7] px-3.5 sm:px-6 py-5 sm:py-12 text-[#202B38]">
+    <div className="school-portal-shell admin-portal px-3.5 sm:px-6 py-5 sm:py-12">
       <main className="mx-auto w-full max-w-[880px] min-w-0 space-y-4 sm:space-y-6">
         <section aria-label="School workspace" className="flex items-start justify-between gap-3 min-w-0">
           <div className="flex gap-3 min-w-0 flex-1">
@@ -64,21 +71,31 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
               ) : <Building2 aria-hidden="true" className="w-6 h-6 text-white" />}
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[#536477]">ScholarCard Pro · School workspace</p>
+              <p className="text-xs font-medium text-[var(--admin-text-secondary)]">ScholarCard Pro</p>
               <h1 className="text-lg sm:text-2xl font-semibold leading-snug break-words">{schoolName || 'Your school'}</h1>
-              {userEmail && <p className="text-xs text-[#536477] break-all">{userEmail}</p>}
+              {userEmail && <p className="text-xs text-[var(--admin-text-secondary)] break-all">{userEmail}</p>}
             </div>
           </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+          <div role="group" aria-label="Text size controls" className="inline-flex items-center h-9 rounded-lg bg-[var(--admin-hover)] overflow-hidden">
+            <button type="button" onClick={() => setTextScale((s) => Math.max(85, s - 5))} disabled={textScale <= 85} aria-label="Decrease text size" className="h-full min-w-[36px] px-2 text-sm font-semibold disabled:opacity-40">A-</button>
+            <button type="button" onClick={() => setTextScale((s) => Math.min(125, s + 5))} disabled={textScale >= 125} aria-label="Increase text size" className="h-full min-w-[36px] px-2 text-sm font-semibold disabled:opacity-40">A+</button>
+          </div>
+          {onToggleTheme && (
+            <button type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="admin-icon-btn">
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          )}
           <button type="button" onClick={onLogout}
-            className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 text-sm font-medium text-[#536477] hover:text-[#C44949] px-2 sm:px-3 rounded-lg border border-[#E3E7EB] bg-white">
+            className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 text-sm font-medium px-2 sm:px-3 rounded-lg">
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Sign out</span>
           </button>
+          </div>
         </section>
 
         <div>
-          <h2 className="text-xl sm:text-2xl font-semibold leading-tight">Choose your module</h2>
-          <p className="mt-1 text-sm text-[#536477]">Open a dedicated workspace for the task you need.</p>
+          <h2 className="text-xl sm:text-2xl font-semibold leading-tight">Choose a module</h2>
         </div>
 
         <section aria-label="Available modules" className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
@@ -108,7 +125,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
         {onEnrollLegacy && (
           <section className="bg-white border border-[#E3E7EB] rounded-xl p-4 space-y-3 min-w-0">
             <h3 className="text-base font-semibold">Connect existing school to platform directory</h3>
-            <p className="text-sm text-[#536477]">Preserves the existing account, student records and templates. Enables school billing and unique-code joins.</p>
+            <p className="text-sm text-[var(--admin-text-secondary)]">Keeps existing records and enables billing.</p>
             {enrollOpen ? (
               <form className="space-y-3" onSubmit={async e => {
                 e.preventDefault();
@@ -138,7 +155,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
         )}
         {schoolId && <SchoolBillingBanners schoolId={schoolId} />}
         {schoolId && <SchoolAccountPanel key={schoolId} schoolId={schoolId} />}
-        <footer className="text-center text-xs text-[#536477] pt-2">Anivex Solution · <a href="https://anivexsolution.in" target="_blank" rel="noopener noreferrer" className="hover:underline">anivexsolution.in</a></footer>
+        <footer className="text-center text-xs text-[var(--admin-text-secondary)] pt-2">Developed by Anivex Solution</footer>
       </main>
     </div>
   );

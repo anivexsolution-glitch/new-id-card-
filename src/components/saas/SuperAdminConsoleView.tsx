@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { persistTextScale, readStoredTextScale } from '../../adminTheme';
 import { PlatformOperationsPanel } from './PlatformOperationsPanel';
 import { WhatsAppNotificationsPanel } from './WhatsAppNotificationsPanel';
 import type { WhatsAppNotificationLog, WhatsAppSchoolSettings } from '../../types/whatsapp';
@@ -7,8 +8,10 @@ import {
   CheckCircle2,
   Loader2,
   LogOut,
+  Moon,
   Search,
   ShieldCheck,
+  Sun,
   X,
 } from 'lucide-react';
 import type { AuthenticatedUser } from '../../types';
@@ -34,6 +37,8 @@ interface SuperAdminConsoleViewProps {
   onLogout: () => void;
   whatsappSettings?: WhatsAppSchoolSettings[];
   whatsappLogs?: WhatsAppNotificationLog[];
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 type StatusFilter = 'all' | SchoolOnboardingStatus;
@@ -77,12 +82,16 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
   onLogout,
   whatsappSettings = [],
   whatsappLogs = [],
+  theme = 'light',
+  onToggleTheme,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [textScale, setTextScale] = useState<number>(() => readStoredTextScale());
+  useEffect(() => { persistTextScale(textScale); }, [textScale]);
 
   const kpis = useMemo(() => {
     let active = 0;
@@ -141,24 +150,37 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] text-[#202B38]">
-      {/* Minimal Dedicated Platform Header — ZERO school sidebar or tenant data */}
-      <header className="h-16 bg-white border-b border-[#E3E7EB] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+    <div className="admin-portal min-h-screen">
+      <header className="admin-page-header sticky top-0 z-20">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#202B38] text-[#E5C192] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[var(--admin-accent)] text-[var(--admin-accent-text)] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold tracking-tight text-[#202B38] truncate">
-              ScholarCard Pro — Platform Super Admin
+            <h1 className="admin-page-title truncate">
+              Super Admin
             </h1>
-            <p className="text-[11px] text-[#75808C] truncate">
-              Summary directory only · Zero access to student or teacher private records
+            <p className="text-[11px] text-[var(--admin-text-secondary)] truncate">
+              School directory only
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="hidden sm:inline text-xs font-medium text-[#536477] truncate max-w-[200px]">
+        <div className="flex items-center gap-2 shrink-0">
+          <div role="group" aria-label="Text size controls" className="inline-flex items-center h-9 rounded-lg bg-[var(--admin-hover)] overflow-hidden">
+            <button type="button" onClick={() => setTextScale((s) => Math.max(85, s - 5))} disabled={textScale <= 85} aria-label="Decrease text size" className="h-full min-w-[36px] px-2 text-sm font-semibold text-[var(--admin-text-secondary)] disabled:opacity-40">A-</button>
+            <button type="button" onClick={() => setTextScale((s) => Math.min(125, s + 5))} disabled={textScale >= 125} aria-label="Increase text size" className="h-full min-w-[36px] px-2 text-sm font-semibold text-[var(--admin-text-secondary)] disabled:opacity-40">A+</button>
+          </div>
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="admin-icon-btn"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          )}
+          <span className="hidden sm:inline text-xs font-medium text-[var(--admin-text-secondary)] truncate max-w-[200px]">
             {currentUser.email}
           </span>
           <button
@@ -174,13 +196,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
 
       <main className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6">
         {/* Privacy Boundary Notice */}
-        <div className="bg-white rounded-[10px] border border-[#E3E7EB] px-4 py-3 text-xs text-[#536477] flex items-start gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-[#25845A] shrink-0 mt-0.5" />
-          <span>
-            School directory cards still use minimal <code className="font-mono text-[#24364B]">schoolSummaries</code>{' '}
-            aggregates. The WhatsApp Notifications section below is the operational audit of parent
-            attendance alerts, including student name, class, parent phone, and message preview.
-          </span>
+        <div className="admin-card px-4 py-3 text-xs text-[var(--admin-text-secondary)] flex items-start gap-2.5">
+          <ShieldCheck className="w-4 h-4 text-[var(--admin-success)] shrink-0 mt-0.5" />
+          <span>Directory uses school summaries only. WhatsApp logs include parent message details.</span>
         </div>
 
         {/* Summary KPI Strip */}
@@ -196,7 +214,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           ].map((stat) => (
             <div
               key={stat.label}
-              className="bg-white rounded-[12px] border border-[#E3E7EB] px-5 py-4"
+              className="admin-kpi"
             >
               <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#75808C]">
                 {stat.label}
@@ -219,13 +237,10 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         )}
 
         {/* School Directory Table */}
-        <section className="bg-white rounded-[12px] border border-[#E3E7EB] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E3E7EB] flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <section className="admin-card overflow-hidden">
+          <div className="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-[#202B38]">School Directory &amp; Status</h2>
-              <p className="text-xs text-[#75808C] mt-0.5">
-                Approve pending onboarding schools, suspend workspaces, or adjust enabled modules.
-              </p>
+              <h2 className="text-sm font-bold text-[var(--admin-text)]">School Directory &amp; Status</h2>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
@@ -283,8 +298,8 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               <p className="text-sm font-semibold text-[#202B38]">No matching school records</p>
               <p className="text-xs text-[#75808C] mt-1">
                 {summaries.length === 0
-                  ? 'New schools registered through School Admin onboarding will appear here in Pending Approval status.'
-                  : 'Try clearing the search query or selecting a different status filter.'}
+                  ? 'New school registrations appear here as Pending.'
+                  : 'Try another search or status filter.'}
               </p>
             </div>
           ) : (
@@ -394,12 +409,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           logs={whatsappLogs}
         />
         {/* Immutable Platform Audit Log */}
-        <section className="bg-white rounded-[12px] border border-[#E3E7EB] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E3E7EB]">
-            <h2 className="text-sm font-bold text-[#202B38]">Platform Audit Log</h2>
-            <p className="text-xs text-[#75808C] mt-0.5">
-              Immutable record of school approvals, suspensions, and reactivations.
-            </p>
+        <section className="admin-card overflow-hidden">
+          <div className="px-5 py-4">
+            <h2 className="text-sm font-bold text-[var(--admin-text)]">Platform Audit Log</h2>
           </div>
           {auditLogs.length === 0 ? (
             <div className="px-5 py-8 text-xs text-[#75808C]">
@@ -460,11 +472,10 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
 
             <div className="p-5 space-y-4 text-xs">
               <p className="text-[#536477] leading-relaxed">
-                You are updating{' '}
+                Update{' '}
                 <strong className="text-[#202B38]">{confirmState.school.schoolName}</strong> (
                 <code className="font-mono text-[#24364B]">{confirmState.school.schoolCode}</code>)
                 to <strong className="text-[#202B38]">{statusMeta(confirmState.nextStatus).label}</strong>.
-                This change will be permanently recorded in the platform audit log.
               </p>
 
               <div className="space-y-2">

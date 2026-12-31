@@ -201,7 +201,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   return (
     <div className="attendance-workspace min-w-0 w-full px-3 py-4 sm:p-6 max-w-[1360px] mx-auto space-y-4">
       {/* Header Strip */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-[#E3E7EB] pb-4">
+      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-1">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#536477] flex items-start gap-1.5 break-words">
             <CalendarCheck aria-hidden="true" className="w-4 h-4 shrink-0" />
@@ -209,7 +209,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
               {isTeacherPortal ? 'Teacher Attendance Portal' : 'Student Attendance'} · {schoolName}
             </span>
           </p>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#202B38] tracking-tight mt-0.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight mt-0.5">
             {effectiveSection === 'overview'
               ? 'Attendance Overview'
               : effectiveSection === 'scanner'

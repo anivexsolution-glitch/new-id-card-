@@ -1,0 +1,354 @@
+/* ScholarCard Pro admin workspace — Efferd-inspired light/dark shell.
+   Teacher App and ID card rendering keep their own styles. */
+
+html.admin-theme-light,
+html.admin-theme-dark {
+  --admin-bg: #f4f5f7;
+  --admin-bg-elevated: #eceef1;
+  --admin-card: #eceef1;
+  --admin-inset: #ffffff;
+  --admin-text: #17181c;
+  --admin-text-secondary: #6b7280;
+  --admin-text-muted: #8b919a;
+  --admin-line: rgba(23, 24, 28, 0.08);
+  --admin-hover: rgba(23, 24, 28, 0.05);
+  --admin-active: #e4e6ea;
+  --admin-accent: #17181c;
+  --admin-accent-text: #ffffff;
+  --admin-success: #1f8a4c;
+  --admin-danger: #d14343;
+  --admin-warning: #c4841d;
+  --admin-radius: 16px;
+  --admin-gap: 10px;
+}
+
+html.admin-theme-dark {
+  --admin-bg: #0c0d10;
+  --admin-bg-elevated: #14161b;
+  --admin-card: #16181d;
+  --admin-inset: #1c1f26;
+  --admin-text: #f3f4f6;
+  --admin-text-secondary: #9ca3af;
+  --admin-text-muted: #7b8290;
+  --admin-line: rgba(255, 255, 255, 0.08);
+  --admin-hover: rgba(255, 255, 255, 0.05);
+  --admin-active: #23262e;
+  --admin-accent: #f3f4f6;
+  --admin-accent-text: #111318;
+  --admin-success: #3dbe74;
+  --admin-danger: #f07171;
+  --admin-warning: #e0b15a;
+}
+
+html.admin-theme-light body,
+html.admin-theme-dark body {
+  background: var(--admin-bg);
+  color: var(--admin-text);
+}
+
+.admin-shell {
+  background: var(--admin-bg) !important;
+  color: var(--admin-text);
+  gap: 0;
+}
+
+.admin-shell .print-main {
+  background: var(--admin-bg);
+}
+
+.admin-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px 6px;
+  background: transparent;
+}
+
+.admin-page-title {
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--admin-text);
+  line-height: 1.2;
+}
+@media (max-width: 639px) {
+  .admin-page-title { font-size: 1.05rem; }
+  .admin-page-header { padding-inline: 8px; }
+}
+
+.admin-kpi {
+  background: var(--admin-card);
+  border-radius: var(--admin-radius);
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.admin-kpi-label {
+  font-size: 0.75rem;
+  color: var(--admin-text-secondary);
+  font-weight: 500;
+}
+
+.admin-kpi-value {
+  margin-top: 6px;
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--admin-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.admin-kpi-hint {
+  margin-top: 6px;
+  font-size: 0.72rem;
+  color: var(--admin-text-muted);
+}
+
+.admin-card {
+  background: var(--admin-card);
+  border-radius: var(--admin-radius);
+  min-width: 0;
+}
+
+.admin-inset {
+  background: var(--admin-inset);
+  border-radius: 12px;
+}
+
+.admin-chart-fill {
+  fill: url(#adminChartFill);
+}
+
+.admin-bar {
+  fill: #c5c9d1;
+  rx: 4;
+}
+
+html.admin-theme-dark .admin-bar {
+  fill: #4b5160;
+}
+
+.admin-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #17181c;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+html.admin-theme-dark .admin-pill {
+  background: #f3f4f6;
+  color: #111318;
+}
+
+/* Remap existing admin surfaces onto the new tokens without touching ID card internals. */
+.admin-shell .bg-white,
+.admin-shell .bg-\[\#FFFFFF\],
+.admin-portal .bg-white {
+  background-color: var(--admin-inset) !important;
+}
+
+.admin-shell .bg-\[\#F5F6F7\],
+.admin-shell .bg-\[\#F0F2F4\],
+.admin-portal .bg-\[\#F5F6F7\] {
+  background-color: var(--admin-card) !important;
+}
+
+.admin-shell .text-\[\#202B38\],
+.admin-shell .text-\[\#24364B\],
+.admin-portal .text-\[\#202B38\] {
+  color: var(--admin-text) !important;
+}
+
+.admin-shell .text-\[\#536477\],
+.admin-shell .text-\[\#75808C\],
+.admin-portal .text-\[\#536477\],
+.admin-portal .text-\[\#75808C\] {
+  color: var(--admin-text-secondary) !important;
+}
+
+.admin-shell .border-\[\#E3E7EB\],
+.admin-shell .border-\[\#DDE3E8\],
+.admin-portal .border-\[\#E3E7EB\] {
+  border-color: var(--admin-line) !important;
+}
+
+.admin-shell .divide-\[\#E3E7EB\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--admin-line) !important;
+}
+
+.admin-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.admin-shell select,
+.admin-shell textarea,
+.admin-portal input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.admin-portal select,
+.admin-portal textarea {
+  background: var(--admin-inset);
+  color: var(--admin-text);
+  border-color: var(--admin-line);
+}
+
+.admin-shell .rounded-\[10px\],
+.admin-shell .rounded-\[12px\],
+.admin-shell .rounded-xl,
+.admin-shell .rounded-2xl {
+  border-radius: var(--admin-radius);
+}
+
+.admin-shell .shadow-lg,
+.admin-shell .shadow-xl,
+.admin-shell .shadow-md,
+.admin-shell .shadow-sm {
+  box-shadow: none !important;
+}
+
+/* Keep billing due banner clearly red and announcements distinct. */
+.admin-shell [aria-label='Billing status'],
+.admin-portal [aria-label='Billing status'] {
+  background: #fdecec !important;
+  border-color: #f0b4b4 !important;
+  color: #8a1f1f !important;
+}
+
+.admin-shell [aria-label='Platform announcement'],
+.admin-portal [aria-label='Platform announcement'] {
+  background: #eaf3ff !important;
+  border-color: #b9d4f5 !important;
+  color: #1e3a5f !important;
+}
+
+html.admin-theme-dark .admin-shell [aria-label='Billing status'],
+html.admin-theme-dark .admin-portal [aria-label='Billing status'] {
+  background: #3a1717 !important;
+  border-color: #8a3030 !important;
+  color: #ffd0d0 !important;
+}
+
+html.admin-theme-dark .admin-shell [aria-label='Platform announcement'],
+html.admin-theme-dark .admin-portal [aria-label='Platform announcement'] {
+  background: #15263d !important;
+  border-color: #2d4f78 !important;
+  color: #d6e8ff !important;
+}
+
+/* ID card designer, templates, and print/export keep their original light look. */
+.preserve-id-card-ui {
+  color-scheme: light;
+  background: #f5f6f7;
+  color: #202b38;
+}
+
+html.admin-theme-dark .preserve-id-card-ui,
+html.admin-theme-dark .preserve-id-card-ui .bg-white,
+html.admin-theme-dark .preserve-id-card-ui .bg-\[\#FFFFFF\] {
+  background-color: #ffffff !important;
+  color: #202b38 !important;
+}
+
+html.admin-theme-dark .preserve-id-card-ui .bg-\[\#F5F6F7\],
+html.admin-theme-dark .preserve-id-card-ui .bg-\[\#F0F2F4\] {
+  background-color: #f5f6f7 !important;
+}
+
+html.admin-theme-dark .preserve-id-card-ui .text-\[\#202B38\],
+html.admin-theme-dark .preserve-id-card-ui .text-\[\#24364B\] {
+  color: #202b38 !important;
+}
+
+html.admin-theme-dark .preserve-id-card-ui .text-\[\#536477\],
+html.admin-theme-dark .preserve-id-card-ui .text-\[\#75808C\] {
+  color: #536477 !important;
+}
+
+html.admin-theme-dark .preserve-id-card-ui .border-\[\#E3E7EB\] {
+  border-color: #e3e7eb !important;
+}
+
+html.admin-theme-dark .preserve-id-card-ui input,
+html.admin-theme-dark .preserve-id-card-ui select,
+html.admin-theme-dark .preserve-id-card-ui textarea {
+  background: #ffffff !important;
+  color: #202b38 !important;
+  border-color: #e3e7eb !important;
+}
+
+.admin-portal {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--admin-bg);
+  color: var(--admin-text);
+}
+
+.admin-sidebar {
+  background: var(--admin-bg);
+  color: var(--admin-text);
+}
+
+.admin-nav-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--admin-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.admin-nav-btn:hover {
+  background: var(--admin-hover);
+  color: var(--admin-text);
+}
+
+.admin-nav-btn[aria-current='page'] {
+  background: var(--admin-active);
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
+.admin-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  color: var(--admin-text-secondary);
+}
+@media (min-width: 1024px) {
+  .admin-icon-btn.lg\:\!hidden,
+  .lg\:\!hidden.admin-icon-btn {
+    display: none !important;
+  }
+}
+
+.admin-icon-btn:hover {
+  background: var(--admin-hover);
+  color: var(--admin-text);
+}
+
+.admin-search {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px 0 32px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--admin-hover);
+  color: var(--admin-text);
+  font-size: 0.8125rem;
+}
+
+.admin-search::placeholder {
+  color: var(--admin-text-muted);
+}

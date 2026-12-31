@@ -4,7 +4,9 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import { TEACHER_ANDROID } from './teacherAndroid';
 import { bootTeacherTheme } from './teacherTheme';
+import { bootAdminTheme } from './adminTheme';
 import './index.css';
+import './admin-ui.css';
 
 if (TEACHER_ANDROID) {
   document.documentElement.classList.add('teacher-android');
@@ -13,6 +15,8 @@ if (TEACHER_ANDROID) {
     viewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
   }
   bootTeacherTheme();
+} else {
+  bootAdminTheme();
 }
 
 createRoot(document.getElementById('root')!).render(

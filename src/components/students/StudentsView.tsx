@@ -356,7 +356,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             {students.length} enrolled · {generatedCount} cards ready
           </span>
         }
-        subtitle="Manage enrolled student records, parent contact details, portraits, and ID card readiness."
+        subtitle="Student records and ID card status."
         actions={
           <>
             {/* Secondary actions organized in contextual toolbar + dropdown */}

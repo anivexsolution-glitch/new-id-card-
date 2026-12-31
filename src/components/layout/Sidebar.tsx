@@ -15,7 +15,6 @@ import {
   ChevronRight,
   X,
   CreditCard,
-  LayoutGrid,
   QrCode,
   FileBarChart2,
   UserCheck,
@@ -41,6 +40,7 @@ interface SidebarProps {
   attendanceSection?: AttendanceSection;
   onSelectAttendanceSection?: (section: AttendanceSection) => void;
   onSwitchModule?: () => void;
+  searchSlot?: React.ReactNode;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -59,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   attendanceSection = 'overview',
   onSelectAttendanceSection,
   onSwitchModule,
+  searchSlot,
 }) => {
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -73,15 +74,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ElementType;
     count?: number;
+    group: 'School' | 'ID Cards' | 'System';
   }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'students', label: 'Students', icon: Users, count: studentCount },
-    { id: 'editor', label: 'ID Card Studio', icon: Layers },
-    { id: 'templates', label: 'Templates', icon: Palette, count: 30 },
-    { id: 'import', label: 'Bulk Generation', icon: FileSpreadsheet },
-    { id: 'export', label: 'Batch Print', icon: Printer },
-    { id: 'history', label: 'Export History', icon: History },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'School' },
+    { id: 'students', label: 'Students', icon: Users, count: studentCount, group: 'School' },
+    { id: 'editor', label: 'ID Card Studio', icon: Layers, group: 'ID Cards' },
+    { id: 'templates', label: 'Templates', icon: Palette, count: 30, group: 'ID Cards' },
+    { id: 'import', label: 'Bulk Generation', icon: FileSpreadsheet, group: 'ID Cards' },
+    { id: 'export', label: 'Batch Print', icon: Printer, group: 'ID Cards' },
+    { id: 'history', label: 'Export History', icon: History, group: 'ID Cards' },
+    { id: 'settings', label: 'Settings', icon: Settings, group: 'System' },
   ];
 
   const teacherNavItems: {
@@ -99,13 +101,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     id: AttendanceSection;
     label: string;
     icon: React.ElementType;
+    group: 'School' | 'System';
   }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'scanner', label: 'QR Scanner', icon: QrCode },
-    { id: 'roster', label: 'Class Register', icon: Users },
-    { id: 'teachers', label: 'Teachers & Classes', icon: UserCheck },
-    { id: 'reports', label: 'Reports & CSV', icon: FileBarChart2 },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'School' },
+    { id: 'scanner', label: 'QR Scanner', icon: QrCode, group: 'School' },
+    { id: 'roster', label: 'Class Register', icon: Users, group: 'School' },
+    { id: 'teachers', label: 'Teachers & Classes', icon: UserCheck, group: 'School' },
+    { id: 'reports', label: 'Reports & CSV', icon: FileBarChart2, group: 'System' },
+    { id: 'settings', label: 'Settings', icon: Settings, group: 'System' },
   ];
 
   const handleNavClick = (id: ActiveNavTab) => {
@@ -113,17 +116,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onCloseMobile();
   };
 
+  const renderGroupLabel = (collapsed: boolean, label: string) =>
+    !collapsed ? (
+      <p className="px-2.5 pt-3 pb-1 text-[11px] font-medium text-[var(--admin-text-muted)]">{label}</p>
+    ) : null;
+
   const renderSidebarBody = (collapsed: boolean) => (
-    <div className="flex flex-col h-full min-h-0 overflow-y-auto bg-white border-r border-[#E3E7EB] select-none">
-      {/* Top Brand Lockup */}
+    <div className="admin-sidebar flex flex-col h-full min-h-0 overflow-y-auto select-none">
       <div className="flex-1 min-h-0">
-        <div
-          className={`min-h-[64px] border-b border-[#E3E7EB] flex items-center ${
-            collapsed ? 'justify-center px-2' : 'justify-between px-4'
-          }`}
-        >
+        <div className={`min-h-[56px] flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3'}`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#24364B] text-white flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-8 h-8 rounded-lg bg-[var(--admin-accent)] text-[var(--admin-accent-text)] flex items-center justify-center shrink-0 overflow-hidden">
               {!isTeacher && schoolSettings.logoUrl ? (
                 <img
                   src={schoolSettings.logoUrl}
@@ -132,68 +135,65 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <CreditCard className="w-4 h-4 text-[#A77C50]" />
+                <CreditCard className="w-4 h-4" />
               )}
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <span className="text-[15px] font-semibold tracking-normal text-[#202B38] block truncate">
+                <span className="text-[15px] font-semibold tracking-tight text-[var(--admin-text)] block truncate">
                   ScholarCard Pro
                 </span>
-                <span className="text-xs text-[#536477] block truncate">
+                <span className="text-xs text-[var(--admin-text-secondary)] block truncate">
                   {schoolSettings.schoolName}
                 </span>
               </div>
             )}
           </div>
 
-          {/* Desktop Collapse Button */}
           {!collapsed && (
             <button
               type="button"
               onClick={onToggleCollapse}
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
-              className="hidden lg:flex p-1.5 rounded-lg text-[#75808C] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-[var(--admin-text-secondary)] hover:bg-[var(--admin-hover)]"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
           )}
 
-          {/* Mobile Close Button */}
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#75808C] hover:text-[#202B38] hover:bg-[#F0F2F4]"
+            className="admin-icon-btn lg:!hidden shrink-0 w-[44px] h-[44px]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {collapsed && (
-          <div className="hidden lg:flex justify-center pt-2">
+          <div className="hidden lg:flex justify-center pt-1">
             <button
               type="button"
               onClick={onToggleCollapse}
               title="Expand sidebar"
               aria-label="Expand sidebar"
-              className="p-1.5 rounded-lg text-[#75808C] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
+              className="admin-icon-btn"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* Strictly Module-Isolated Sidebar Navigation */}
-        <nav className="p-2.5 space-y-0.5 overflow-y-auto" aria-label="Primary Sidebar Navigation">
+        {!collapsed && searchSlot && (
+          <div className="px-3 pb-1">{searchSlot}</div>
+        )}
+
+        <nav className="px-2.5 pb-2 overflow-y-auto" aria-label="Primary Sidebar Navigation">
           {isTeacher ? (
             <>
-              {!collapsed && (
-                <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#75808C]">
-                  Class Attendance
-                </p>
-              )}
+              {renderGroupLabel(collapsed, 'Class Attendance')}
               {teacherNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = attendanceSection === item.id;
@@ -207,19 +207,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     title={collapsed ? item.label : undefined}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`w-full flex items-center ${
-                      collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                    } min-h-[44px] py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[#24364B] text-white font-semibold'
-                        : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
-                    }`}
+                    className={`admin-nav-btn ${collapsed ? 'justify-center px-2' : ''}`}
                   >
-                    <Icon
-                      className={`w-[18px] h-[18px] shrink-0 ${
-                        isActive ? 'text-white' : 'text-[#75808C]'
-                      }`}
-                    />
+                    <Icon className="w-[18px] h-[18px] shrink-0" />
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </button>
                 );
@@ -227,94 +217,67 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </>
           ) : isAttendanceModule ? (
             <>
-              {!collapsed && (
-                <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#25845A]">
-                  Student Attendance
-                </p>
-              )}
-              {adminAttendanceNavItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = attendanceSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectAttendanceSection?.(item.id);
-                      onCloseMobile();
-                    }}
-                    title={collapsed ? item.label : undefined}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`w-full flex items-center ${
-                      collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                    } min-h-[44px] py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[#25845A] text-white font-semibold'
-                        : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-[18px] h-[18px] shrink-0 ${
-                        isActive ? 'text-white' : 'text-[#75808C]'
-                      }`}
-                    />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
-                  </button>
-                );
-              })}
+              {(['School', 'System'] as const).map((group) => (
+                <React.Fragment key={group}>
+                  {renderGroupLabel(collapsed, group)}
+                  {adminAttendanceNavItems.filter((item) => item.group === group).map((item) => {
+                    const Icon = item.icon;
+                    const isActive = attendanceSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectAttendanceSection?.(item.id);
+                          onCloseMobile();
+                        }}
+                        title={collapsed ? item.label : undefined}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`admin-nav-btn ${collapsed ? 'justify-center px-2' : ''}`}
+                      >
+                        <Icon className="w-[18px] h-[18px] shrink-0" />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
             </>
           ) : (
             <>
-              {!collapsed && (
-                <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#75808C]">
-                  The ID Maker
-                </p>
-              )}
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleNavClick(item.id)}
-                    title={collapsed ? item.label : undefined}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`w-full flex items-center ${
-                      collapsed ? 'justify-center px-2' : 'justify-between px-3'
-                    } min-h-[44px] py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[#24364B] text-white font-semibold'
-                        : 'text-[#536477] hover:bg-[#F0F2F4] hover:text-[#202B38]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon
-                        className={`w-[18px] h-[18px] shrink-0 ${
-                          isActive ? 'text-white' : 'text-[#75808C]'
-                        }`}
-                      />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
-                    </div>
-                    {!collapsed && item.count !== undefined && (
-                      <span
-                        className={`text-xs font-mono tabular-nums ${
-                          isActive ? 'text-white/80' : 'text-[#75808C]'
-                        }`}
+              {(['School', 'ID Cards', 'System'] as const).map((group) => (
+                <React.Fragment key={group}>
+                  {renderGroupLabel(collapsed, group)}
+                  {navItems.filter((item) => item.group === group).map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavClick(item.id)}
+                        title={collapsed ? item.label : undefined}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`admin-nav-btn ${collapsed ? 'justify-center px-2' : 'justify-between'}`}
                       >
-                        {item.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-[18px] h-[18px] shrink-0" />
+                          {!collapsed && <span className="truncate">{item.label}</span>}
+                        </div>
+                        {!collapsed && item.count !== undefined && (
+                          <span className="text-xs tabular-nums text-[var(--admin-text-muted)]">{item.count}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
             </>
           )}
         </nav>
       </div>
 
-      {/* Bottom Utility Section: Switch Module + Help & Support + User Profile */}
-      <div className="shrink-0 p-2.5 border-t border-[#E3E7EB] space-y-1.5">
+      <div className="shrink-0 p-2.5 space-y-1">
         {!isTeacher && onSwitchModule && (
           <button
             type="button"
@@ -323,12 +286,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onCloseMobile();
             }}
             title={collapsed ? 'Switch Module' : undefined}
-            className={`w-full flex items-center ${
-              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } min-h-[44px] py-2 text-sm font-semibold text-[#24364B] bg-[#F5F6F7] hover:bg-[#E8ECF0] border border-[#E3E7EB] rounded-lg transition-colors whitespace-nowrap cursor-pointer`}
+            className={`admin-nav-btn ${collapsed ? 'justify-center px-2' : ''}`}
           >
-            <LayoutGrid className="w-4 h-4 shrink-0 hidden" />
-            <ArrowLeftRight className="w-4 h-4 shrink-0 text-[#24364B]" />
+            <ArrowLeftRight className="w-4 h-4 shrink-0" />
             {!collapsed && <span>Switch Module</span>}
           </button>
         )}
@@ -339,39 +299,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onCloseMobile();
           }}
           title={collapsed ? 'Help & Support' : undefined}
-          className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-          } min-h-[44px] py-2 text-sm font-medium text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] rounded-lg transition-colors whitespace-nowrap`}
+          className={`admin-nav-btn ${collapsed ? 'justify-center px-2' : ''}`}
         >
-          <HelpCircle className="w-[18px] h-[18px] shrink-0 text-[#75808C]" />
+          <HelpCircle className="w-[18px] h-[18px] shrink-0" />
           {!collapsed && <span>Help & Support</span>}
         </button>
 
-        <div
-          className={`flex items-center ${
-            collapsed ? 'justify-center p-1.5' : 'justify-between px-3 py-2'
-          } rounded-lg bg-[#F5F6F7] border border-[#E3E7EB]`}
-        >
+        <div className={`flex items-center ${collapsed ? 'justify-center p-1.5' : 'justify-between px-2 py-2'} rounded-xl`}>
           {!collapsed && (
             <div className="flex items-center gap-2.5 min-w-0">
               {currentUser?.photoURL ? (
                 <img
                   src={currentUser.photoURL}
                   alt={currentUser.displayName || 'Account avatar'}
-                  className="w-7 h-7 rounded-lg object-cover border border-[#E3E7EB] shrink-0"
+                  className="w-7 h-7 rounded-lg object-cover shrink-0"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-7 h-7 rounded-lg bg-[#24364B] text-white text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                <div className="w-7 h-7 rounded-lg bg-[var(--admin-accent)] text-[var(--admin-accent-text)] text-xs font-bold flex items-center justify-center shrink-0 uppercase">
                   {(currentUser?.displayName || currentUser?.email || 'U').charAt(0)}
                 </div>
               )}
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#202B38] truncate">
-                  {currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Account'}
+                <p className="text-xs font-semibold text-[var(--admin-text)] truncate">
+                  {schoolSettings.schoolName || currentUser?.displayName || 'Account'}
                 </p>
-                <p className="text-[11px] text-[#75808C] truncate">
-                  {currentUser?.email || 'Cloud Synced'}
+                <p className="text-[11px] text-[var(--admin-text-muted)] truncate">
+                  {currentUser?.email || currentUser?.displayName || 'Signed in'}
                 </p>
               </div>
             </div>
@@ -381,24 +335,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={onLogout}
             title="Sign out"
             aria-label="Sign out"
-            className="p-1.5 rounded-lg text-[#75808C] hover:text-[#C44949] hover:bg-white transition-colors shrink-0"
+            className="admin-icon-btn shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
 
         {!collapsed && (
-          <div className="px-2 pt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-[#536477]">
-            <span className="truncate font-medium">Anivex Solution</span>
-            <a
-              href="https://anivexsolution.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#24364B] hover:underline shrink-0"
-            >
-              anivexsolution.in
-            </a>
-          </div>
+          <p className="px-2 pt-1 text-[11px] text-[var(--admin-text-muted)]">
+            Developed by Anivex Solution
+          </p>
         )}
       </div>
     </div>
@@ -406,7 +352,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Collapsible Sidebar */}
       <aside
         className={`no-print hidden lg:block shrink-0 h-full sticky top-0 z-30 transition-all duration-200 ${
           isCollapsed ? 'w-[68px]' : 'w-[244px]'
@@ -415,7 +360,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {renderSidebarBody(isCollapsed)}
       </aside>
 
-      {/* Mobile Navigation Drawer */}
       {isMobileOpen && (
         <div
           className="no-print fixed inset-0 z-50 lg:hidden flex"
@@ -424,11 +368,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-label="Mobile Navigation"
         >
           <div
-            className="fixed inset-0 bg-[#202B38]/40"
+            className="fixed inset-0 bg-black/40"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative w-[296px] max-w-[88vw] h-full z-10 shadow-xl">
+          <aside className="relative w-[280px] max-w-[88vw] h-full z-10 bg-[var(--admin-bg)]">
             {renderSidebarBody(false)}
           </aside>
         </div>

@@ -67,6 +67,14 @@ import { LoginIntent, LoginView } from './components/auth/LoginView';
 import { HelpSupportModal } from './components/ui/EnterpriseUI';
 import { SchoolBillingBanners } from './components/saas/SchoolBillingBanners';
 import {
+  applyAdminTheme,
+  clearAdminTheme,
+  persistAdminTheme,
+  readStoredAdminTheme,
+  resolveAdminTheme,
+  type AdminThemePreference,
+} from './adminTheme';
+import {
   clearTeacherStartupCache,
   readTeacherStartupCache,
   writeTeacherStartupCache,
@@ -1490,6 +1498,29 @@ export default function App() {
 
   // Attendance Operator Context & Transactional Handlers
   const isTeacherPortal = teacherMode === 'active';
+  const [adminThemePref, setAdminThemePref] = useState<AdminThemePreference>(() => readStoredAdminTheme());
+  const adminTheme = resolveAdminTheme(adminThemePref);
+  const toggleAdminTheme = () => {
+    setAdminThemePref((current) => {
+      const resolved = resolveAdminTheme(current);
+      return resolved === 'dark' ? 'light' : 'dark';
+    });
+  };
+
+  useEffect(() => {
+    if (TEACHER_ANDROID || isTeacherPortal) {
+      clearAdminTheme();
+      return;
+    }
+    applyAdminTheme(adminThemePref);
+    persistAdminTheme(adminThemePref);
+    if (adminThemePref !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyAdminTheme('system');
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [adminThemePref, isTeacherPortal]);
+
   const assignedClassSlugs = teacherOwnAssignments
     .filter((a) => a.status === 'active')
     .map((a) => a.classSlug);
@@ -2276,6 +2307,8 @@ export default function App() {
           onLogout={handleLogout}
           whatsappSettings={platformWhatsAppSettings}
           whatsappLogs={platformWhatsAppLogs}
+          theme={adminTheme}
+          onToggleTheme={toggleAdminTheme}
         />
       );
     }
@@ -2502,6 +2535,8 @@ export default function App() {
         enabledModules={schoolSummary?.enabledModules}
         onSelectModule={handleSelectModule}
         onLogout={handleLogout}
+        theme={adminTheme}
+        onToggleTheme={toggleAdminTheme}
       />
     );
   }
@@ -2509,7 +2544,7 @@ export default function App() {
   // STRICTLY ISOLATED STUDENT ATTENDANCE MODULE (ZERO ID Maker sidebar, search, alerts, templates, or print UI)
   if (activeModule === 'attendance') {
     return (
-      <div className="print-app-shell workspace-shell flex bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
+      <div className="print-app-shell workspace-shell admin-shell flex overflow-hidden antialiased">
         <Sidebar
           activeTab="attendance"
           onSelectTab={() => undefined}
@@ -2542,6 +2577,8 @@ export default function App() {
             onLogout={handleLogout}
             accessMode="attendance"
             onSwitchModule={handleSwitchModule}
+            theme={adminTheme}
+            onToggleTheme={toggleAdminTheme}
           />
           <SchoolBillingBanners schoolId={authUser.uid} />
 
@@ -2599,7 +2636,7 @@ export default function App() {
 
   // STRICTLY ISOLATED THE ID MAKER MODULE (ZERO Attendance menus, listeners, or data)
   return (
-    <div className="print-app-shell workspace-shell flex bg-[#F5F6F7] overflow-hidden antialiased text-[#202B38]">
+    <div className="print-app-shell workspace-shell admin-shell flex overflow-hidden antialiased">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -2637,6 +2674,8 @@ export default function App() {
           onLogout={handleLogout}
           accessMode="id_maker"
           onSwitchModule={handleSwitchModule}
+          theme={adminTheme}
+          onToggleTheme={toggleAdminTheme}
         />
         <SchoolBillingBanners schoolId={authUser.uid} />
 
@@ -2707,15 +2746,18 @@ export default function App() {
           )}
 
           {activeTab === 'import' && (
+            <div className="preserve-id-card-ui">
             <ExcelImportWizard
               schoolSettings={schoolSettings}
               onImportComplete={handleImportComplete}
               onNavigate={setActiveTab}
               onLogExport={handleLogExport}
             />
+            </div>
           )}
 
           {activeTab === 'templates' && (
+            <div className="preserve-id-card-ui">
             <TemplateGalleryView
               schoolSettings={schoolSettings}
               students={students}
@@ -2735,9 +2777,11 @@ export default function App() {
                 setActiveTab('editor');
               }}
             />
+            </div>
           )}
 
           {activeTab === 'editor' && (
+            <div className="preserve-id-card-ui">
             <CardEditorView
               students={students}
               schoolSettings={schoolSettings}
@@ -2753,9 +2797,11 @@ export default function App() {
               onNavigate={setActiveTab}
               onLogExport={handleLogExport}
             />
+            </div>
           )}
 
           {activeTab === 'export' && (
+            <div className="preserve-id-card-ui">
             <PrintExportView
               students={students}
               schoolSettings={schoolSettings}
@@ -2765,6 +2811,7 @@ export default function App() {
               onGenerateMissingTokens={() => void handleBackfillMissingTokens()}
               isGeneratingTokens={isBackfillingTokens}
             />
+            </div>
           )}
 
           {activeTab === 'history' && (

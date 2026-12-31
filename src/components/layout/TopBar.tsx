@@ -10,15 +10,20 @@ import {
   Printer,
   Sliders,
   UploadCloud,
-  ChevronRight,
   AlertCircle,
   CheckCircle2,
   User,
   LogOut,
   Settings,
   ArrowLeftRight,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import type { SidebarAccessMode } from './Sidebar';
+import {
+  persistTextScale,
+  readStoredTextScale,
+} from '../../adminTheme';
 
 interface TopBarProps {
   activeTab: ActiveNavTab;
@@ -34,6 +39,8 @@ interface TopBarProps {
   onLogout: () => void;
   accessMode?: SidebarAccessMode;
   onSwitchModule?: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -50,6 +57,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLogout,
   accessMode = 'id_maker',
   onSwitchModule,
+  theme = 'light',
+  onToggleTheme,
 }) => {
   const isTeacher = accessMode === 'teacher';
   const isIdMakerModule = accessMode === 'id_maker';
@@ -58,23 +67,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [showSearchResults, setShowSearchResults] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [textScale, setTextScale] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem('theidmaker_ui_text_scale'));
-      if (Number.isFinite(saved) && saved >= 85 && saved <= 125) return saved;
-    } catch {
-      // ignore storage errors
-    }
-    return 100;
-  });
+  const [textScale, setTextScale] = useState<number>(() => readStoredTextScale());
 
   useEffect(() => {
-    document.documentElement.style.fontSize = `${textScale}%`;
-    try {
-      localStorage.setItem('theidmaker_ui_text_scale', String(textScale));
-    } catch {
-      // ignore storage errors
-    }
+    persistTextScale(textScale);
   }, [textScale]);
 
   const handleDecreaseText = () => setTextScale((s) => Math.max(85, s - 5));
@@ -128,7 +124,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   }, [activeTab]);
 
-  // Real data-backed search matches
   const matchedStudents = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return [];
@@ -142,7 +137,6 @@ export const TopBar: React.FC<TopBarProps> = ({
       .slice(0, 6);
   }, [searchTerm, students]);
 
-  // Real operational notifications derived from actual state
   const notifications = useMemo(() => {
     const list: { id: string; title: string; detail: string; actionTab: ActiveNavTab; tone: 'warning' | 'info' }[] = [];
     const missingPhotos = students.filter((s) => !hasValidStudentPhoto(s.photoUrl)).length;
@@ -152,7 +146,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       list.push({
         id: 'missing_photos',
         title: `${missingPhotos} student ${missingPhotos === 1 ? 'photo' : 'photos'} missing`,
-        detail: 'Upload individual portraits or use Bulk Photo ZIP.',
+        detail: 'Upload photos from Students.',
         actionTab: 'students',
         tone: 'warning',
       });
@@ -160,8 +154,8 @@ export const TopBar: React.FC<TopBarProps> = ({
     if (pendingCards > 0) {
       list.push({
         id: 'pending_cards',
-        title: `${pendingCards} ID ${pendingCards === 1 ? 'card' : 'cards'} pending generation`,
-        detail: 'Ready for batch print sheets or CR80 export.',
+        title: `${pendingCards} ID ${pendingCards === 1 ? 'card' : 'cards'} pending`,
+        detail: 'Ready for batch print.',
         actionTab: 'export',
         tone: 'info',
       });
@@ -169,8 +163,8 @@ export const TopBar: React.FC<TopBarProps> = ({
     if (isDemoMode) {
       list.push({
         id: 'demo_mode',
-        title: 'Sample demonstration roster active',
-        detail: 'Import your school Excel/CSV file to replace demo records.',
+        title: 'Demo roster active',
+        detail: 'Import Excel/CSV to replace demo records.',
         actionTab: 'import',
         tone: 'info',
       });
@@ -178,9 +172,14 @@ export const TopBar: React.FC<TopBarProps> = ({
     return list;
   }, [students, isDemoMode]);
 
+  const pageTitle = isTeacher
+    ? 'Teacher Attendance Portal'
+    : isAttendanceModule
+      ? schoolSettings.schoolName || 'Attendance'
+      : sectionLabel;
+
   return (
-    <header className={`no-print min-h-[64px] bg-white border-b border-[#E3E7EB] px-2.5 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0 z-20 ${isTeacher ? 'teacher-flat-topbar' : ''}`}>
-      {/* Left: Mobile Drawer Toggle + Breadcrumbs */}
+    <header className={`no-print admin-page-header ${isTeacher ? 'teacher-flat-topbar' : ''}`}>
       <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
         {isTeacher ? (
           <div className="teacher-flat-logo grid place-items-center shrink-0" aria-hidden="true">
@@ -191,37 +190,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="lg:hidden grid place-items-center shrink-0 w-[44px] h-[44px] rounded-lg text-[#536477] hover:text-[#202B38] hover:bg-[#F0F2F4] transition-colors"
+          className="admin-icon-btn lg:!hidden shrink-0 w-[44px] h-[44px]"
         >
           <Menu className="w-5 h-5" />
         </button>
         )}
 
-        {isTeacher ? <div className="teacher-flat-brand"><strong>ScholarCard Teacher</strong><span>Class attendance</span></div> : <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
-          <span className="font-medium text-[#536477] whitespace-nowrap hidden lg:inline">
-            {isTeacher
-              ? 'SCHOLARCARD PRO'
-              : isAttendanceModule
-                ? 'STUDENT ATTENDANCE'
-                : 'THE ID MAKER'}
-          </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#75808C] shrink-0 hidden lg:inline" />
-          <span className="font-semibold text-[#202B38] leading-tight min-w-0 break-words line-clamp-2 sm:truncate">
-            {isTeacher
-              ? 'Teacher Attendance Portal'
-              : isAttendanceModule
-                ? schoolSettings.schoolName || 'Attendance Workspace'
-                : sectionLabel}
-          </span>
-        </nav>}
+        {isTeacher ? <div className="teacher-flat-brand"><strong>ScholarCard Teacher</strong><span>Class attendance</span></div> : (
+          <p className="admin-page-title min-w-0 truncate">{pageTitle}</p>
+        )}
       </div>
 
-      {/* Right: Search, Notifications, Profile, Contextual Action */}
-      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-        {/* Quick Student Search (ID Maker module ONLY) */}
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
         {isIdMakerModule && (
-        <div ref={searchRef} className="relative hidden md:block w-56 lg:w-64">
-          <Search className="w-4 h-4 text-[#75808C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div ref={searchRef} className="relative hidden md:block w-48 lg:w-56">
+          <Search className="w-4 h-4 text-[var(--admin-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
@@ -230,14 +213,14 @@ export const TopBar: React.FC<TopBarProps> = ({
               setSearchTerm(e.target.value);
               setShowSearchResults(true);
             }}
-            placeholder="Search student or roll no..."
+            placeholder="Search..."
             aria-label="Quick student search"
-            className="w-full h-9 pl-9 pr-3 text-xs bg-[#F5F6F7] border border-[#E3E7EB] rounded-lg text-[#202B38] placeholder:text-[#75808C] focus:outline-none focus:bg-white focus:border-[#24364B] transition-colors"
+            className="admin-search"
           />
           {showSearchResults && searchTerm.trim().length > 0 && (
-            <div className="absolute right-0 mt-1.5 w-72 bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg py-1.5 z-40">
+            <div className="absolute right-0 mt-1.5 w-72 bg-[var(--admin-inset)] rounded-xl py-1.5 z-40 border border-[var(--admin-line)]">
               {matchedStudents.length === 0 ? (
-                <div className="px-3.5 py-3 text-xs text-[#75808C]">
+                <div className="px-3.5 py-3 text-xs text-[var(--admin-text-muted)]">
                   No students match &ldquo;{searchTerm}&rdquo;
                 </div>
               ) : (
@@ -251,15 +234,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                       setSearchTerm('');
                       setShowSearchResults(false);
                     }}
-                    className="w-full px-3.5 py-2 text-left hover:bg-[#F5F6F7] flex items-center justify-between gap-2 transition-colors"
+                    className="w-full px-3.5 py-2 text-left hover:bg-[var(--admin-hover)] flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#202B38] truncate">{s.name}</p>
-                      <p className="text-[11px] text-[#75808C] truncate">
+                      <p className="text-xs font-semibold text-[var(--admin-text)] truncate">{s.name}</p>
+                      <p className="text-[11px] text-[var(--admin-text-muted)] truncate">
                         {s.classGrade || 'Unassigned'} · Roll {s.rollNo || '—'}
                       </p>
                     </div>
-                    <span className="text-[11px] font-medium text-[#24364B] shrink-0">Open</span>
+                    <span className="text-[11px] font-medium text-[var(--admin-text)] shrink-0">Open</span>
                   </button>
                 ))
               )}
@@ -268,11 +251,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
         )}
 
-        {/* Text Size Decrease / Increase Controls */}
         <div
           role="group"
           aria-label="Text size controls"
-          className={`inline-flex items-center h-[44px] rounded-lg border border-[#E3E7EB] bg-white overflow-hidden shrink-0 ${isTeacher ? 'teacher-flat-type-size' : ''}`}
+          className={`inline-flex items-center h-9 rounded-lg bg-[var(--admin-hover)] overflow-hidden shrink-0 ${isTeacher ? 'teacher-flat-type-size' : ''}`}
         >
           <button
             type="button"
@@ -280,7 +262,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={textScale <= 85}
             title="Decrease text size"
             aria-label="Decrease text size"
-            className="h-full min-w-[40px] px-2 text-sm font-semibold text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors border-r border-[#E3E7EB]"
+            className="h-full min-w-[36px] px-2 text-sm font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] disabled:opacity-40 disabled:cursor-not-allowed"
           >
             A-
           </button>
@@ -289,7 +271,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={handleResetText}
             title="Reset text size to 100%"
             aria-label={`Current text size ${textScale} percent, click to reset`}
-            className="hidden sm:inline-flex items-center justify-center h-full px-2 text-xs tabular-nums text-[#75808C] hover:text-[#202B38] hover:bg-[#F5F6F7] transition-colors border-r border-[#E3E7EB]"
+            className="hidden sm:inline-flex items-center justify-center h-full px-2 text-xs tabular-nums text-[var(--admin-text-muted)] hover:text-[var(--admin-text)]"
           >
             {textScale}%
           </button>
@@ -299,42 +281,53 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={textScale >= 125}
             title="Increase text size"
             aria-label="Increase text size"
-            className="h-full min-w-[40px] px-2 text-sm font-semibold text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="h-full min-w-[36px] px-2 text-sm font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] disabled:opacity-40 disabled:cursor-not-allowed"
           >
             A+
           </button>
         </div>
 
-        {/* Operational Notifications (ID Maker module ONLY) */}
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            className="admin-icon-btn"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        )}
+
         {isIdMakerModule && (
         <div ref={notifRef} className="relative">
           <button
             type="button"
             onClick={() => setShowNotifications((v) => !v)}
             aria-label="Notifications"
-            className="relative min-w-[40px] min-h-[44px] grid place-items-center rounded-lg border border-[#E3E7EB] bg-white text-[#536477] hover:text-[#202B38] hover:bg-[#F5F6F7] transition-colors"
+            className="admin-icon-btn relative"
           >
             <Bell className="w-4 h-4" />
             {notifications.length > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#A77C50]" />
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--admin-warning)]" />
             )}
           </button>
 
           {showNotifications && (
-            <div className="fixed sm:absolute right-2 sm:right-0 top-[68px] sm:top-auto mt-1.5 w-[min(320px,calc(100vw-16px))] bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg overflow-hidden z-40">
-              <div className="px-4 py-2.5 border-b border-[#E3E7EB] bg-[#F5F6F7] flex items-center justify-between">
-                <span className="text-xs font-bold text-[#202B38]">Workspace Alerts</span>
-                <span className="text-xs tabular-nums text-[#75808C]">
+            <div className="fixed sm:absolute right-2 sm:right-0 top-[68px] sm:top-auto mt-1.5 w-[min(320px,calc(100vw-16px))] bg-[var(--admin-inset)] rounded-xl overflow-hidden z-40 border border-[var(--admin-line)]">
+              <div className="px-4 py-2.5 border-b border-[var(--admin-line)] flex items-center justify-between">
+                <span className="text-xs font-bold text-[var(--admin-text)]">Alerts</span>
+                <span className="text-xs tabular-nums text-[var(--admin-text-muted)]">
                   {notifications.length}
                 </span>
               </div>
               {notifications.length === 0 ? (
-                <div className="p-4 text-xs text-[#75808C] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#25845A]" />
-                  <span>All student photos and ID cards are ready.</span>
+                <div className="p-4 text-xs text-[var(--admin-text-muted)] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[var(--admin-success)]" />
+                  <span>Photos and ID cards are ready.</span>
                 </div>
               ) : (
-                <div className="divide-y divide-[#E3E7EB]">
+                <div className="divide-y divide-[var(--admin-line)]">
                   {notifications.map((n) => (
                     <button
                       key={n.id}
@@ -347,16 +340,16 @@ export const TopBar: React.FC<TopBarProps> = ({
                         }
                         setShowNotifications(false);
                       }}
-                      className="w-full px-4 py-3 text-left hover:bg-[#F5F6F7] flex items-start gap-2.5 transition-colors"
+                      className="w-full px-4 py-3 text-left hover:bg-[var(--admin-hover)] flex items-start gap-2.5"
                     >
                       <AlertCircle
                         className={`w-4 h-4 shrink-0 mt-0.5 ${
-                          n.tone === 'warning' ? 'text-[#C18A38]' : 'text-[#24364B]'
+                          n.tone === 'warning' ? 'text-[var(--admin-warning)]' : 'text-[var(--admin-text)]'
                         }`}
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#202B38]">{n.title}</p>
-                        <p className="text-[11px] text-[#75808C] mt-0.5">{n.detail}</p>
+                        <p className="text-xs font-semibold text-[var(--admin-text)]">{n.title}</p>
+                        <p className="text-[11px] text-[var(--admin-text-muted)] mt-0.5">{n.detail}</p>
                       </div>
                     </button>
                   ))}
@@ -367,38 +360,37 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
         )}
 
-        {/* User Profile Menu */}
         <div ref={profileRef} className="relative">
           <button
             type="button"
             onClick={() => setShowProfileMenu((v) => !v)}
             aria-label="User Profile Menu"
-            className={`flex items-center gap-2 h-9 px-2.5 rounded-lg border border-[#E3E7EB] bg-white hover:bg-[#F5F6F7] transition-colors ${isTeacher ? 'teacher-flat-profile' : ''}`}
+            className={`flex items-center gap-2 h-9 px-2 rounded-lg hover:bg-[var(--admin-hover)] ${isTeacher ? 'teacher-flat-profile' : ''}`}
           >
             {currentUser?.photoURL ? (
               <img
                 src={currentUser.photoURL}
                 alt={currentUser.displayName || 'User'}
-                className="w-6 h-6 rounded-md object-cover border border-[#E3E7EB]"
+                className="w-6 h-6 rounded-md object-cover"
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="w-6 h-6 rounded-md bg-[#24364B] text-white text-[11px] font-bold flex items-center justify-center uppercase">
+              <div className="w-6 h-6 rounded-md bg-[var(--admin-accent)] text-[var(--admin-accent-text)] text-[11px] font-bold flex items-center justify-center uppercase">
                 {isTeacher ? (currentUser?.displayName || currentUser?.email || 'U').split(/[\s._-]+/).filter(Boolean).slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase() : (currentUser?.displayName || currentUser?.email || currentUser?.phoneNumber || 'U').charAt(0)}
               </div>
             )}
-            <span className="hidden xl:inline text-sm font-semibold text-[#202B38] max-w-[130px] truncate">
+            <span className="hidden xl:inline text-sm font-semibold text-[var(--admin-text)] max-w-[130px] truncate">
               {currentUser?.displayName || currentUser?.email?.split('@')[0] || currentUser?.phoneNumber || 'Account'}
             </span>
           </button>
 
           {showProfileMenu && (
-            <div className="absolute right-0 mt-1.5 w-[min(240px,calc(100vw-16px))] bg-white border border-[#E3E7EB] rounded-[10px] shadow-lg py-1.5 z-40">
-              <div className="px-3.5 py-2 border-b border-[#E3E7EB]">
-                <p className="text-xs font-semibold text-[#202B38] truncate">
+            <div className="absolute right-0 mt-1.5 w-[min(240px,calc(100vw-16px))] bg-[var(--admin-inset)] rounded-xl py-1.5 z-40 border border-[var(--admin-line)]">
+              <div className="px-3.5 py-2 border-b border-[var(--admin-line)]">
+                <p className="text-xs font-semibold text-[var(--admin-text)] truncate">
                   {currentUser?.displayName || currentUser?.phoneNumber || 'Signed-in User'}
                 </p>
-                <p className="text-[11px] text-[#75808C] truncate">
+                <p className="text-[11px] text-[var(--admin-text-muted)] truncate">
                   {currentUser?.email || currentUser?.phoneNumber || schoolSettings.schoolName}
                 </p>
               </div>
@@ -409,9 +401,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                     setShowProfileMenu(false);
                     onSwitchModule();
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs text-[#24364B] font-semibold hover:bg-[#F5F6F7] flex items-center gap-2"
+                  className="w-full px-3.5 py-2 text-left text-xs text-[var(--admin-text)] font-semibold hover:bg-[var(--admin-hover)] flex items-center gap-2"
                 >
-                  <ArrowLeftRight className="w-3.5 h-3.5 text-[#24364B]" />
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
                   <span>Switch Module</span>
                 </button>
               )}
@@ -423,9 +415,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                       onSelectTab('settings');
                       setShowProfileMenu(false);
                     }}
-                    className="w-full px-3.5 py-2 text-left text-xs text-[#202B38] hover:bg-[#F5F6F7] flex items-center gap-2"
+                    className="w-full px-3.5 py-2 text-left text-xs text-[var(--admin-text)] hover:bg-[var(--admin-hover)] flex items-center gap-2"
                   >
-                    <Settings className="w-3.5 h-3.5 text-[#75808C]" />
+                    <Settings className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
                     <span>School & Account Settings</span>
                   </button>
                   <button
@@ -434,21 +426,21 @@ export const TopBar: React.FC<TopBarProps> = ({
                       onSelectTab('students');
                       setShowProfileMenu(false);
                     }}
-                    className="w-full px-3.5 py-2 text-left text-xs text-[#202B38] hover:bg-[#F5F6F7] flex items-center gap-2"
+                    className="w-full px-3.5 py-2 text-left text-xs text-[var(--admin-text)] hover:bg-[var(--admin-hover)] flex items-center gap-2"
                   >
-                    <User className="w-3.5 h-3.5 text-[#75808C]" />
+                    <User className="w-3.5 h-3.5 text-[var(--admin-text-muted)]" />
                     <span>Student Records ({students.length})</span>
                   </button>
                 </>
               )}
-              {!isTeacher && <div className="my-1 border-t border-[#E3E7EB]" />}
+              {!isTeacher && <div className="my-1 border-t border-[var(--admin-line)]" />}
               <button
                 type="button"
                 onClick={() => {
                   setShowProfileMenu(false);
                   onLogout();
                 }}
-                className="w-full px-3.5 py-2 text-left text-xs text-[#C44949] hover:bg-[#F5F6F7] flex items-center gap-2 font-medium"
+                className="w-full px-3.5 py-2 text-left text-xs text-[var(--admin-danger)] hover:bg-[var(--admin-hover)] flex items-center gap-2 font-medium"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -457,15 +449,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        {/* Single Contextual Primary Action (ID Maker module ONLY) */}
         {!isIdMakerModule ? null : activeTab === 'students' ? (
           <button
             type="button"
             onClick={onOpenAddModal}
-            className="flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[var(--admin-accent-text)] bg-[var(--admin-accent)] rounded-lg whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Student</span>
+            <span className="hidden sm:inline">Add Student</span>
           </button>
         ) : activeTab === 'export' ? (
           <button
@@ -474,47 +465,47 @@ export const TopBar: React.FC<TopBarProps> = ({
               window.focus();
               window.print();
             }}
-            className="flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[var(--admin-accent-text)] bg-[var(--admin-accent)] rounded-lg whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4" />
-            <span>Print Current View</span>
+            <span className="hidden sm:inline">Print Current View</span>
           </button>
         ) : activeTab === 'templates' ? (
           <button
             type="button"
             onClick={() => onSelectTab('editor')}
-            className="flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[var(--admin-accent-text)] bg-[var(--admin-accent)] rounded-lg whitespace-nowrap shrink-0"
           >
             <Sliders className="w-4 h-4" />
-            <span>Open Card Studio</span>
+            <span className="hidden sm:inline">Open Card Studio</span>
           </button>
         ) : activeTab === 'editor' ? (
           <button
             type="button"
             onClick={() => onSelectTab('export')}
-            className="flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[var(--admin-accent-text)] bg-[var(--admin-accent)] rounded-lg whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4" />
-            <span>Batch Print A4</span>
+            <span className="hidden sm:inline">Batch Print A4</span>
           </button>
         ) : activeTab === 'import' ? (
           <button
             type="button"
             onClick={() => onSelectTab('export')}
-            className="flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[var(--admin-accent-text)] bg-[var(--admin-accent)] rounded-lg whitespace-nowrap shrink-0"
           >
             <Printer className="w-4 h-4" />
-            <span>Print Sheets</span>
+            <span className="hidden sm:inline">Print Sheets</span>
           </button>
         ) : activeTab === 'attendance' ? null : (
           <button
             type="button"
             onClick={() => onSelectTab('editor')}
-            className="flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-[#24364B] hover:bg-[#304A64] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[var(--admin-accent-text)] bg-[var(--admin-accent)] rounded-lg whitespace-nowrap shrink-0"
           >
             <UploadCloud className="w-4 h-4 hidden" />
             <Plus className="w-4 h-4" />
-            <span>Create New ID Card</span>
+            <span className="hidden sm:inline">Create New ID Card</span>
           </button>
         )}
       </div>

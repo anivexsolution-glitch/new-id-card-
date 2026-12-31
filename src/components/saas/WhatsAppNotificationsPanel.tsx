@@ -109,8 +109,7 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
       <div>
         <h2 className="text-sm font-bold text-[#202B38]">WhatsApp Notifications</h2>
         <p className="text-xs text-[#75808C] mt-0.5">
-          Platform-wide parent WhatsApp delivery counts, per-school ON/OFF status, and the student
-          message log.
+          Delivery counts, school ON/OFF status, and message log.
         </p>
       </div>
 
@@ -134,7 +133,7 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
         <div className="px-5 py-4 border-b border-[#E3E7EB]">
           <h3 className="text-sm font-bold text-[#202B38]">Per-School Breakdown</h3>
           <p className="text-xs text-[#75808C] mt-0.5">
-            Click a school to filter the student message log below. Filter by month to see how many messages each school sent.
+            Click a school to filter the log.
           </p>
           <label className="mt-3 block text-xs font-semibold text-[#536477]">
             Month
@@ -211,7 +210,7 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
           <div>
             <h3 className="text-sm font-bold text-[#202B38]">Student Message Log</h3>
             <p className="text-xs text-[#75808C] mt-0.5">
-              Exact message preview, parent phone, delivery status, and timestamp for every attempt.
+              Message, phone, status, and time.
             </p>
           </div>
           <div className="flex flex-col lg:flex-row gap-2">

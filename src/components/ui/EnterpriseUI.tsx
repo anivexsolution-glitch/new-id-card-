@@ -19,13 +19,13 @@ interface PageHeaderProps {
 }
 
 export const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, meta, actions }) => (
-  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E3E7EB]">
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
     <div className="min-w-0">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-xl font-bold tracking-tight text-[#202B38]">{title}</h1>
-        {meta && <div className="text-xs font-medium text-[#75808C]">{meta}</div>}
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--admin-text,#202B38)]">{title}</h1>
+        {meta && <div className="text-xs font-medium text-[var(--admin-text-secondary,#75808C)]">{meta}</div>}
       </div>
-      {subtitle && <p className="text-sm text-[#75808C] mt-1">{subtitle}</p>}
+      {subtitle && <p className="text-sm text-[var(--admin-text-secondary,#75808C)] mt-1">{subtitle}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
   </div>
@@ -51,7 +51,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
       ? 'p-6'
       : 'p-5';
   return (
-    <div className={`bg-white border border-[#E3E7EB] rounded-[10px] ${padClass} ${className}`}>
+    <div className={`admin-card ${padClass} ${className}`}>
       {children}
     </div>
   );
@@ -91,7 +91,7 @@ interface EmptyStateProps {
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, description, action }) => (
-  <div className="bg-white border border-dashed border-[#E3E7EB] rounded-[10px] py-12 px-6 text-center">
+  <div className="admin-card py-12 px-6 text-center">
     <div className="w-11 h-11 rounded-[10px] bg-[#F0F2F4] text-[#536477] flex items-center justify-center mx-auto mb-3">
       {icon}
     </div>
@@ -124,10 +124,10 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
         <div className="px-6 py-4 border-b border-[#E3E7EB] flex items-center justify-between bg-[#F5F6F7]">
           <div>
             <h2 id="help-modal-title" className="text-base font-bold text-[#202B38]">
-              THE ID MAKER · Quick Reference &amp; Support
+              Help &amp; Support
             </h2>
             <p className="text-xs text-[#75808C] mt-0.5">
-              CR80 Production Standards, Bulk Import &amp; Cloud Workspace Support
+              ID cards, import, and print
             </p>
           </div>
           <button
@@ -148,7 +148,7 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
                 <span>CR80 Physical Standard</span>
               </div>
               <p className="text-[#75808C] leading-relaxed">
-                Cards render at 85.60 × 53.98 mm (300 DPI PDF export). Print sheets support 6-up portrait, 8-up landscape, 10-up compact A4, and Epson/Canon PVC trays.
+                CR80 size 85.60 × 53.98 mm. A4 sheets and PVC trays.
               </p>
             </div>
 
@@ -158,7 +158,7 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
                 <span>Bulk Excel & ZIP Photos</span>
               </div>
               <p className="text-[#75808C] leading-relaxed">
-                Import .xlsx/.csv rosters with automatic column mapping, then match student portraits in bulk using a .zip archive named by Roll No, ID, or Student Name.
+                Import .xlsx/.csv, then match photos from a ZIP named by roll, ID, or name.
               </p>
             </div>
 
@@ -168,7 +168,7 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
                 <span>Scannable QR Verification</span>
               </div>
               <p className="text-[#75808C] leading-relaxed">
-                Each QR embeds formatted student details directly so any standard smartphone scanner reads Student Name, Father, Class, Contact, and Conveyance offline.
+                Card QR codes show student details offline.
               </p>
             </div>
 
@@ -178,7 +178,7 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
                 <span>Clean A4 Sheet Printing</span>
               </div>
               <p className="text-[#75808C] leading-relaxed">
-                Use &ldquo;Print Current View&rdquo; or &ldquo;Download A4 PDF&rdquo; to export pure ID card sheets with zero interface clutter.
+                Print or download A4 card sheets from Batch Print.
               </p>
             </div>
           </div>
@@ -188,7 +188,7 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
             <div className="space-y-0.5">
               <p className="font-semibold text-[#202B38]">Private Cloud Storage &amp; Multi-Device Sync</p>
               <p className="text-[#75808C] leading-relaxed">
-                Your school settings, students, custom templates, and export history are stored in your private Firebase Firestore workspace, isolated to your verified account and synced across devices.
+                School data stays in your verified account and syncs across devices.
               </p>
             </div>
           </div>
@@ -199,7 +199,7 @@ export const HelpSupportModal: React.FC<HelpSupportModalProps> = ({ isOpen, onCl
               <div>
                 <p className="font-bold text-[#202B38]">Developed by Anivex Solution</p>
                 <p className="text-[#75808C] mt-0.5">
-                  Official Product Engineering &amp; Enterprise Support
+                  Product support
                 </p>
               </div>
             </div>

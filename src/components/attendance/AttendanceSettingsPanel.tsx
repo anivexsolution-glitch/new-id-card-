@@ -229,7 +229,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
           <label className="flex items-center justify-between gap-3 rounded-lg border border-[#E3E7EB] px-3.5 py-3 cursor-pointer">
             <span>
               <span className="block font-semibold text-[#202B38] text-xs">Allow manual attendance</span>
-              <span className="block text-[11px] text-[#75808C] mt-0.5">When ON, assigned teachers can mark Present, Absent, or Late without scanning a QR card.</span>
+              <span className="block text-[11px] text-[#75808C] mt-0.5">Teachers can mark attendance without a QR scan.</span>
             </span>
             <input
               type="checkbox"
@@ -247,7 +247,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
             <div>
               <p className="text-xs font-semibold text-[#202B38]">Auto-Absent Backup</p>
               <p className="text-[11px] text-[#75808C] mt-0.5">
-                If a teacher or admin forgets to finalize on a working day, remaining unmarked students are automatically marked Absent after the cutoff time. Holidays and non-working days are skipped.
+                Unmarked students become Absent after cutoff on working days.
               </p>
             </div>
           </div>
@@ -286,7 +286,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
             Holiday &amp; Exam Calendar ({draft.holidays.length})
           </p>
           <p className="text-[11px] text-[#75808C]">
-            Holidays close attendance and skip auto-absent backup. Exam and half-day dates stay open and show a schedule badge.
+            Holidays close attendance. Exam and half-day dates stay open.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -368,7 +368,7 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
               <span>Parent WhatsApp Notifications</span>
             </h3>
             <p className="text-[11px] text-[#75808C] mt-0.5">
-              Send Meta WhatsApp Cloud API alerts to registered parent mobile numbers after attendance is saved.
+              Send parent WhatsApp alerts after attendance is saved.
             </p>
           </div>
           <span

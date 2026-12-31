@@ -78,57 +78,78 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
     <div className="attendance-overview min-w-0 space-y-4">
       {/* KPI Row — Single-layer hairline cards, zero pulsing/decorative clutter */}
       <section aria-label="Today's attendance summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
-          <p className="text-xs font-medium text-[#75808C]">Present</p>
-          <p className="text-2xl font-bold text-[#25845A] tabular-nums mt-1">
+        <div className="admin-kpi">
+          <p className="admin-kpi-label">Present</p>
+          <p className="admin-kpi-value" style={{ color: 'var(--admin-success)' }}>
             {totals.present}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
+          <p className="admin-kpi-hint">
             {totals.attendanceRate}% incl. late
           </p>
         </div>
 
-        <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
-          <p className="text-xs font-medium text-[#75808C]">Late</p>
-          <p className="text-2xl font-bold text-[#C18A38] tabular-nums mt-1">
+        <div className="admin-kpi">
+          <p className="admin-kpi-label">Late</p>
+          <p className="admin-kpi-value" style={{ color: 'var(--admin-warning)' }}>
             {totals.late}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
+          <p className="admin-kpi-hint">
             After {config.lateCutoffTime}
           </p>
         </div>
 
-        <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
-          <p className="text-xs font-medium text-[#75808C]">Absent</p>
-          <p className="text-2xl font-bold text-[#C44949] tabular-nums mt-1">
+        <div className="admin-kpi">
+          <p className="admin-kpi-label">Absent</p>
+          <p className="admin-kpi-value" style={{ color: 'var(--admin-danger)' }}>
             {totals.absent}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
+          <p className="admin-kpi-hint">
             {totals.leave} on leave
           </p>
         </div>
 
-        <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4">
-          <p className="text-xs font-medium text-[#75808C]">Not Marked</p>
-          <p className="text-2xl font-bold text-[#202B38] tabular-nums mt-1">
+        <div className="admin-kpi">
+          <p className="admin-kpi-label">Pending</p>
+          <p className="admin-kpi-value">
             {totals.notMarked}
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1 tabular-nums">
+          <p className="admin-kpi-hint">
             of {totals.totalStudents} students
           </p>
         </div>
 
-        <div className="bg-white border border-[#E3E7EB] rounded-[12px] p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-[#75808C]">Classes Locked</p>
-          <p className="text-2xl font-bold text-[#202B38] tabular-nums mt-1">
+        <div className="admin-kpi col-span-2 lg:col-span-1">
+          <p className="admin-kpi-label">Classes locked</p>
+          <p className="admin-kpi-value">
             {totals.finalized}
-            <span className="text-sm font-normal text-[#75808C]"> / {classRows.length}</span>
+            <span className="text-sm font-normal text-[var(--admin-text-muted)]"> / {classRows.length}</span>
           </p>
-          <p className="text-[11px] text-[#75808C] mt-1">
+          <p className="admin-kpi-hint">
             {attendanceDayStatusLabel(dayInfo)}
           </p>
         </div>
       </section>
+
+      {classRows.length > 0 && (
+        <section className="admin-card p-4">
+          <h2 className="text-sm font-semibold mb-3">Class-wise attendance</h2>
+          <div className="flex items-end gap-2 h-36 overflow-x-auto pb-1">
+            {classRows.map((row) => {
+              const max = Math.max(1, ...classRows.map((r) => r.totalStudents));
+              return (
+                <div key={row.classKey} className="flex-1 min-w-[42px] flex flex-col items-center gap-1">
+                  <div className="w-full flex items-end justify-center gap-1 h-24">
+                    <div className="w-2.5 rounded-t-md bg-[#8b919a]" style={{ height: `${Math.max(8, ((row.present + row.late) / max) * 100)}%` }} title={`${row.present + row.late} present`} />
+                    <div className="w-2.5 rounded-t-md bg-[#c5c9d1]" style={{ height: `${Math.max(8, ((row.notMarked + row.absent) / max) * 100)}%` }} title={`${row.notMarked} pending`} />
+                  </div>
+                  <span className="admin-pill">{row.attendanceRatePct}%</span>
+                  <span className="text-[10px] text-[var(--admin-text-muted)] truncate max-w-full">{row.classKey}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {dayInfo.isHoliday && (
         <div className="bg-[#FDF8EE] border border-[#EED6A5] rounded-[10px] px-4 py-2.5 text-xs text-[#8A5D1B]" role="status">
@@ -142,7 +163,7 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
       )}
 
       {/* Class Readiness Table */}
-      <section className="bg-white border border-[#E3E7EB] rounded-[12px] overflow-hidden">
+      <section className="admin-card overflow-hidden">
         <div className="px-4 py-3 border-b border-[#E3E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-[#202B38]">
@@ -168,8 +189,8 @@ export const AttendanceOverviewPanel: React.FC<AttendanceOverviewPanelProps> = (
             </p>
             <p className="text-xs text-[#75808C] max-w-md mx-auto">
               {isTeacherPortal
-                ? 'Ask your school administrator to sync the class teacher roster projection from Teachers & Classes.'
-                : 'Add students in The ID Maker module to begin daily attendance tracking.'}
+                ? 'Ask your school admin to assign your class.'
+                : 'Add students in The ID Maker to start attendance.'}
             </p>
           </div>
         ) : (

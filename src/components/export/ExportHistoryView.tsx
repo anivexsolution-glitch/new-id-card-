@@ -31,7 +31,7 @@ export const ExportHistoryView: React.FC<ExportHistoryViewProps> = ({
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6">
       <PageHeader
         title="Export History"
-        subtitle="Audit log of generated A4 PDF sheets, CR80 cards, PNG exports, CSV rosters, and print runs."
+        subtitle="Generated sheets, cards, and print runs."
         meta={
           <span className="font-mono tabular-nums">
             {history.length} {history.length === 1 ? 'entry' : 'entries'}

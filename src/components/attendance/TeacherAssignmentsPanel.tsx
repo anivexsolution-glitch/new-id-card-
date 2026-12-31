@@ -518,7 +518,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-[#202B38]">Least-Privilege Teacher Roster Projection</h2>
             <p className="text-xs text-[#536477] mt-0.5">
-              Teachers read only their assigned class&apos;s minimal roster (name, roll no, class, card status, optional portrait) and existing opaque QR tokens. Guardian phone, parents&apos; names, address, DOB, ID Maker, and settings stay strictly admin-only.
+              Teachers see only their assigned class roster. Parent contacts and settings stay admin-only.
             </p>
             {lastSyncInfo && (
               <p className="text-[11px] tabular-nums text-[#25845A] mt-1">{lastSyncInfo}</p>
@@ -694,7 +694,7 @@ export const TeacherAssignmentsPanel: React.FC<TeacherAssignmentsPanelProps> = (
             <h2 className="text-sm font-bold text-[#202B38]">Invite Class Teacher</h2>
           </div>
           <p className="text-xs text-[#536477]">
-            Creates a single-use invite bound to the teacher&apos;s verified email. Redeeming the invite submits a Pending Request — no access is granted until you explicitly approve and assign a class above.
+            Single-use invite for a verified email. Access starts after you approve and assign a class.
           </p>
 
           <form onSubmit={handleInviteSubmit} className="space-y-3">

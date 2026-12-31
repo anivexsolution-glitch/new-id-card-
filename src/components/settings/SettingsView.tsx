@@ -200,7 +200,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
       <PageHeader
         title="Settings"
-        subtitle="Configure school details, institutional branding, CR80 card defaults, visibility preferences, JSON backups, and your connected cloud account."
+        subtitle="School details, card defaults, and backups."
         actions={
           <button
             type="button"

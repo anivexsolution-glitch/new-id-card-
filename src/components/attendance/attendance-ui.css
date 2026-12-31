@@ -11,9 +11,10 @@
   flex-wrap: wrap;
   column-gap: 0.25rem;
   padding: 0.375rem 0.5rem;
-  border: 1px solid #e3e7eb;
+  border: 1px solid var(--admin-line, #e3e7eb);
   border-radius: 0.5rem;
-  background: #fff;
+  background: var(--admin-inset, #fff);
+  color: var(--admin-text, #202B38);
 }
 .attendance-module-tabs > button { min-width: 0; overflow-wrap: anywhere; }
 .attendance-module-tabs > button span { min-width: 0; }

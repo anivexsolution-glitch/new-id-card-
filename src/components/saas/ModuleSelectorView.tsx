@@ -141,7 +141,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
   ];
 
   return (
-    <div className="school-portal-shell relative min-h-screen overflow-x-hidden bg-[#FBF6EF] text-[#1F2A44]">
+    <div className="school-portal-shell relative flex min-h-[100dvh] flex-col overflow-x-hidden bg-[#FBF6EF] text-[#1F2A44]">
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -left-24 -top-16 h-72 w-72 rounded-full bg-[#F8D9C8]/70 blur-2xl" />
         <div className="absolute -right-16 top-0 h-80 w-80 rounded-full bg-[#E4D8F6]/80 blur-2xl" />
@@ -195,7 +195,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
         </div>
       )}
 
-      <main className="relative z-10 mx-auto w-full max-w-[1080px] space-y-5 px-4 py-5 sm:px-6 sm:py-7">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1080px] flex-1 flex-col space-y-5 px-4 py-5 sm:px-6 sm:py-7">
         <div>
           <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-[#1B2A4A] sm:text-[40px]">
             Hello, <span className="text-[#D64545]">{displayName}</span> <span aria-hidden="true">👋</span>
@@ -304,16 +304,16 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
           </section>
         )}
         {schoolId && <SchoolAccountPanel key={schoolId} schoolId={schoolId} appearance="module" />}
-        <footer className="flex items-center justify-center gap-2 pt-1 text-center text-xs text-[#6B7280]">
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#D64545] text-[10px] font-bold text-white" aria-hidden="true">
-            A
-          </span>
-          Anivex Solution ·{' '}
-          <a href="https://anivexsolution.in" target="_blank" rel="noopener noreferrer" className="hover:underline">
-            anivexsolution.in
-          </a>
-        </footer>
       </main>
+      <footer className="relative z-10 mt-auto flex items-center justify-center gap-2 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 text-center text-xs text-[#6B7280]">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#D64545] text-[10px] font-bold text-white" aria-hidden="true">
+          A
+        </span>
+        Anivex Solution ·{' '}
+        <a href="https://anivexsolution.in" target="_blank" rel="noopener noreferrer" className="hover:underline">
+          anivexsolution.in
+        </a>
+      </footer>
     </div>
   );
 };

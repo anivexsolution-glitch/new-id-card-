@@ -226,6 +226,22 @@ export const AttendanceSettingsPanel: React.FC<AttendanceSettingsPanelProps> = (
         </div>
 
         <div className="pt-3 border-t border-[#E3E7EB] space-y-3">
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-[#E3E7EB] px-3.5 py-3 cursor-pointer">
+            <span>
+              <span className="block font-semibold text-[#202B38] text-xs">Allow manual attendance</span>
+              <span className="block text-[11px] text-[#75808C] mt-0.5">When ON, assigned teachers can mark Present, Absent, or Late without scanning a QR card.</span>
+            </span>
+            <input
+              type="checkbox"
+              disabled={!isAdmin}
+              checked={Boolean(draft.allowManualAttendance)}
+              onChange={(e) => setDraft({ ...draft, allowManualAttendance: e.target.checked })}
+              aria-label="Allow manual attendance"
+            />
+          </label>
+        </div>
+
+        <div className="pt-3 border-t border-[#E3E7EB] space-y-3">
           <div className="flex items-start gap-2">
             <Clock3 className="w-4 h-4 text-[#24364B] mt-0.5" />
             <div>

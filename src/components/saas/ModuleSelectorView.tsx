@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SchoolAccountPanel } from './PlatformOperationsPanel';
+import { SchoolBillingBanners } from './SchoolBillingBanners';
 import { ArrowRight, Building2, CalendarCheck, CreditCard, Lock, LogOut } from 'lucide-react';
 import type { ActiveModule, SchoolEnabledModules } from '../../types/saas';
 
@@ -135,6 +136,7 @@ export const ModuleSelectorView: React.FC<ModuleSelectorViewProps> = ({
             )}
           </section>
         )}
+        {schoolId && <SchoolBillingBanners schoolId={schoolId} />}
         {schoolId && <SchoolAccountPanel key={schoolId} schoolId={schoolId} />}
         <footer className="text-center text-xs text-[#536477] pt-2">Anivex Solution · <a href="https://anivexsolution.in" target="_blank" rel="noopener noreferrer" className="hover:underline">anivexsolution.in</a></footer>
       </main>

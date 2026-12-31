@@ -34,6 +34,7 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
   const [typeFilter, setTypeFilter] = useState<'all' | 'present' | 'absent'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'sent' | 'failed'>('all');
   const [dateFilter, setDateFilter] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
   const [search, setSearch] = useState('');
 
   const settingsBySchool = useMemo(() => {
@@ -42,12 +43,17 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
     return map;
   }, [settings]);
 
+  const monthLogs = useMemo(() => {
+    if (!monthFilter) return logs;
+    return logs.filter((log) => (log.attendanceDate || log.createdAtIso || '').startsWith(monthFilter));
+  }, [logs, monthFilter]);
+
   const kpis = useMemo(() => {
     let sent = 0;
     let present = 0;
     let absent = 0;
     let failed = 0;
-    for (const log of logs) {
+    for (const log of monthLogs) {
       if (log.deliveryStatus === 'sent') {
         sent += 1;
         if (log.notificationType === 'present') present += 1;
@@ -57,11 +63,11 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
       }
     }
     return { sent, present, absent, failed };
-  }, [logs]);
+  }, [monthLogs]);
 
   const schoolRows = useMemo(() => {
     return schools.map((school) => {
-      const schoolLogs = logs.filter((log) => log.schoolId === school.schoolId);
+      const schoolLogs = monthLogs.filter((log) => log.schoolId === school.schoolId);
       const setting = settingsBySchool.get(school.schoolId);
       const sentLogs = schoolLogs.filter((log) => log.deliveryStatus === 'sent');
       const lastSent = sentLogs
@@ -79,11 +85,11 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
         lastSent,
       };
     });
-  }, [schools, logs, settingsBySchool]);
+  }, [schools, monthLogs, settingsBySchool]);
 
   const filteredLogs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return logs.filter((log) => {
+    return monthLogs.filter((log) => {
       if (schoolFilter !== 'all' && log.schoolId !== schoolFilter) return false;
       if (typeFilter !== 'all' && log.notificationType !== typeFilter) return false;
       if (statusFilter === 'sent' && log.deliveryStatus !== 'sent') return false;
@@ -96,7 +102,7 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
         log.schoolName.toLowerCase().includes(q)
       );
     });
-  }, [logs, schoolFilter, typeFilter, statusFilter, dateFilter, search]);
+  }, [monthLogs, schoolFilter, typeFilter, statusFilter, dateFilter, search]);
 
   return (
     <section className="space-y-4" aria-label="WhatsApp Notifications">
@@ -128,8 +134,18 @@ export const WhatsAppNotificationsPanel: React.FC<WhatsAppNotificationsPanelProp
         <div className="px-5 py-4 border-b border-[#E3E7EB]">
           <h3 className="text-sm font-bold text-[#202B38]">Per-School Breakdown</h3>
           <p className="text-xs text-[#75808C] mt-0.5">
-            Click a school to filter the student message log below.
+            Click a school to filter the student message log below. Filter by month to see how many messages each school sent.
           </p>
+          <label className="mt-3 block text-xs font-semibold text-[#536477]">
+            Month
+            <input
+              type="month"
+              aria-label="Filter WhatsApp counts by month"
+              className="mt-1 block min-h-[40px] rounded-lg border border-[#E3E7EB] px-3 py-2 text-sm"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+            />
+          </label>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">

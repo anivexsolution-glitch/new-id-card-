@@ -73,6 +73,7 @@ interface AttendanceWorkspaceViewProps {
   }) => Promise<boolean>;
   onFinalizeSession: (input: AttendanceFinalizeInput) => Promise<boolean>;
   onForgotIdMark?: (studentId: string) => Promise<boolean>;
+  allowManualAttendance?: boolean;
   onCorrectAttendance: (input: AttendanceCorrectionInput) => Promise<boolean>;
   onSaveConfig: (next: AttendanceConfig, reason: string) => Promise<void>;
   onUpsertOperator: (op: AttendanceOperator) => Promise<void>;
@@ -106,6 +107,7 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
   onMarkManual,
   onFinalizeSession,
   onForgotIdMark,
+  allowManualAttendance = false,
   onCorrectAttendance,
   onSaveConfig,
   onUpsertOperator,
@@ -170,6 +172,8 @@ export const AttendanceWorkspaceView: React.FC<AttendanceWorkspaceViewProps> = (
         onSelectSection={onSelectSection}
         onFinalizeSession={onFinalizeSession}
         onForgotIdMark={onForgotIdMark}
+        onManualMark={onMarkManual}
+        allowManualAttendance={allowManualAttendance || config.allowManualAttendance === true}
         schoolName={schoolName}
         userName={teacherUserName}
         userEmail={teacherUserEmail}

@@ -47,6 +47,7 @@ export function createDefaultAttendanceConfig(ownerId: string, nowIso?: string):
     autoPresentEnabled: true,
     autoAbsentEnabled: false,
     autoAbsentCutoffTime: '11:00',
+    allowManualAttendance: false,
     notificationPref: 'off',
     guardianConsentRequired: true,
     defaultGuardianConsent: false,
@@ -464,6 +465,7 @@ export function projectScheduleForTeacher(
     lateCutoffTime: config.lateCutoffTime,
     autoAbsentEnabled: config.autoAbsentEnabled === true,
     autoAbsentCutoffTime: normalizeAutoAbsentCutoffTime(config.autoAbsentCutoffTime),
+    allowManualAttendance: config.allowManualAttendance === true,
     updatedAtIso: new Date().toISOString(),
   };
 }
@@ -924,8 +926,11 @@ export function createAttendanceEngine(
       if (!params.ownerId || !params.operator?.uid) {
         return { ok: false, code: 'UNAUTHENTICATED', message: 'Authentication required.' };
       }
-      if (params.operator.role !== 'admin') {
-        return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Only the school administrator can manually mark attendance.' };
+      if (params.operator.role !== 'admin' && params.operator.role !== 'teacher') {
+        return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Only the school administrator or an assigned class teacher can manually mark attendance.' };
+      }
+      if (params.operator.role === 'teacher' && params.operator.emailVerified === false) {
+        return { ok: false, code: 'UNAUTHENTICATED', message: 'Verified email is required for teacher attendance access.' };
       }
       if (!isValidDateKey(params.dateKey)) {
         return { ok: false, code: 'INVALID_PAYLOAD', message: 'Invalid attendance date.' };
@@ -936,6 +941,14 @@ export function createAttendanceEngine(
 
       return adapter.runAtomic(async (tx) => {
         const config = await tx.getConfig(params.ownerId);
+        if (params.operator.role === 'teacher') {
+          if (config.allowManualAttendance !== true) {
+            return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Manual attendance is disabled by the school administrator.' };
+          }
+          if (params.dateKey !== getLocalDateKey(nowDate, config.timezone)) {
+            return { ok: false, code: 'FORBIDDEN_ROLE', message: 'Teachers can mark manual attendance only for today.' };
+          }
+        }
         const student = await tx.getStudent(params.ownerId, params.studentId);
         if (!student) {
           return { ok: false, code: 'STUDENT_NOT_FOUND', message: 'Student not found.' };
@@ -943,6 +956,17 @@ export function createAttendanceEngine(
 
         const { classKey, className, section } = parseClassSection(student.classGrade);
         const classSlug = normalizeClassSlug(classKey);
+        if (
+          params.operator.role === 'teacher' &&
+          params.operator.assignedClassSlugs !== undefined &&
+          !isTeacherAllowedForClass(params.operator, classSlug)
+        ) {
+          return {
+            ok: false,
+            code: 'FORBIDDEN_ROLE',
+            message: `Access denied: You are not assigned as class teacher for ${classKey}.`,
+          };
+        }
         const sessionId = makeSessionId(params.dateKey, classKey);
         const recordId = makeRecordId(params.dateKey, student.id);
 

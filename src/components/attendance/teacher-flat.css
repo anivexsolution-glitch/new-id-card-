@@ -98,7 +98,7 @@ html.teacher-text-scale {
 .teacher-flat-ring-label { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
 .teacher-flat-ring-label strong { font-size: 0.92rem; font-weight: 740; }
 .teacher-flat-ring-label span { font-size: 0.64rem; color: var(--teacher-faint); }
-.teacher-flat-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0.45rem; margin: 0.95rem 0 0.35rem; }
+.teacher-flat-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0.45rem; margin: 0.95rem 0 0.35rem; }
 .teacher-flat-metrics div { min-width: 0; padding: 0.55rem 0.2rem 0.15rem; text-align: center; }
 .teacher-flat-metrics dd { font-size: 1.35rem; font-weight: 740; margin: 0 0 0.15rem; }
 .teacher-flat-metrics dt { font-size: 0.72rem; color: var(--teacher-muted); font-weight: 600; }
@@ -286,6 +286,19 @@ html.teacher-text-scale {
   background: #007AFF;
   border: 1px solid #007AFF;
 }
+.teacher-flat-account-footer { margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid rgba(148,163,184,0.28); color: var(--teacher-muted); font-size: 0.82rem; }
+.teacher-flat-account-footer p { margin: 0.2rem 0; }
+.teacher-flat-account-footer a { color: var(--teacher-blue-deep); font-weight: 650; }
+.teacher-flat-manual { margin-top: 0.9rem; background: var(--teacher-glass); border: 1px solid var(--teacher-line); border-radius: 22px; padding: 1rem; }
+.teacher-flat-manual h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+.teacher-flat-manual p { margin: 0 0 0.75rem; color: var(--teacher-muted); font-size: 0.82rem; }
+.teacher-flat-manual ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.65rem; }
+.teacher-flat-manual li { display: grid; gap: 0.45rem; padding: 0.7rem 0.15rem; border-top: 1px solid rgba(148,163,184,0.22); }
+.teacher-flat-manual li strong { display: block; }
+.teacher-flat-manual li span { color: var(--teacher-muted); font-size: 0.78rem; }
+.teacher-flat-manual-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.teacher-flat-manual-actions button { min-height: 2.2rem; border-radius: 999px; padding: 0.3rem 0.75rem; border: 1px solid rgba(0,122,255,0.28); background: rgba(255,255,255,0.7); font-weight: 650; }
+.teacher-flat-manual-actions button[aria-pressed=true] { background: #007AFF; color: #fff; border-color: #007AFF; }
 .teacher-flat-modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: end center; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
 .teacher-flat-modal-backdrop {
   position: absolute;

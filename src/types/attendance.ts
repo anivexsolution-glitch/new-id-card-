@@ -43,6 +43,7 @@ export interface AttendanceConfig {
   autoPresentEnabled: boolean;
   autoAbsentEnabled: boolean;
   autoAbsentCutoffTime: string; // HH:MM (24h local school timezone), default '11:00'
+  allowManualAttendance: boolean;
   notificationPref: AttendanceNotificationPref;
   guardianConsentRequired: boolean;
   defaultGuardianConsent: boolean;
@@ -295,6 +296,7 @@ export interface TeacherScheduleDoc {
   lateCutoffTime: string;
   autoAbsentEnabled: boolean;
   autoAbsentCutoffTime: string;
+  allowManualAttendance: boolean;
   updatedAtIso: string;
 }
 

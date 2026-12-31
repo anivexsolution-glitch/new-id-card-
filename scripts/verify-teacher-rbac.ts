@@ -377,7 +377,18 @@ async function main() {
     dateKey: '2026-12-07',
     status: 'absent',
   });
-  assert(!editFinalizedTeacher.ok && editFinalizedTeacher.code === 'FORBIDDEN_ROLE', 'Teacher DENIED editing finalized session');
+  assert(!editFinalizedTeacher.ok && (editFinalizedTeacher.code === 'FORBIDDEN_ROLE' || editFinalizedTeacher.code === 'SESSION_FINALIZED'), 'Teacher DENIED editing finalized session');
+
+  cfgA.allowManualAttendance = true;
+  store.configs.set(schoolA, cfgA);
+  const teacherManualOffClass = await engine.markManual({
+    ownerId: schoolA,
+    operator: teacher8A,
+    studentId: sA2.id,
+    dateKey: '2026-12-07',
+    status: 'present',
+  });
+  assert(!teacherManualOffClass.ok && teacherManualOffClass.code === 'FORBIDDEN_ROLE', 'Teacher still DENIED manual mark for unassigned class when toggle is on');
 
   const correctByTeacher = await engine.correctAttendance({
     ownerId: schoolA,

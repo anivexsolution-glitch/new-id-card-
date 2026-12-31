@@ -72,6 +72,9 @@ check(!/WHATSAPP_TOKEN\s*=\s*['"][^'"]+['"]/.test(fn), 'function does not hardco
 check(fn.includes('accounts:lookup'), 'function verifies Firebase ID tokens');
 check(fn.includes('not_configured'), 'function returns not_configured instead of failing attendance');
 check(fn.includes('graph.facebook.com'), 'function calls Meta WhatsApp Cloud API');
+const waClient = fs.readFileSync(path.join(root, 'src/utils/whatsappNotifications.ts'), 'utf8');
+check(waClient.includes("getLocalDateKey(new Date(), 'Asia/Kolkata')"), 'WhatsApp test messages use the Asia/Kolkata attendance date');
+check(!waClient.includes('new Date().toISOString().slice(0, 10)'), 'WhatsApp test messages do not use the UTC calendar date');
 
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
 check(rules.includes('match /whatsappNotificationLogs/{logId}'), 'firestore.rules declares whatsappNotificationLogs');

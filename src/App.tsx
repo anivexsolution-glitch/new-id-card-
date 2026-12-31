@@ -25,6 +25,7 @@ import {
   generateOpaqueAttendanceToken,
   isValidAttendanceToken,
 } from './utils/attendanceQr';
+import { getLocalDateKey } from './utils/attendanceCore';
 import {
   appendExportHistoryCloud,
   assignMissingAttendanceTokensCloud,
@@ -914,9 +915,16 @@ export default function App() {
     try {
       const { assignedCount, updatedStudents } = await assignMissingAttendanceTokensCloud(uid, list);
       setStudents(updatedStudents);
+      const stillMissing = updatedStudents.filter((s) => !isValidAttendanceToken(s.attendanceToken)).length;
       if (assignedCount > 0) {
         triggerToast(
           `Generated and saved secure QR tokens for ${assignedCount} student${assignedCount === 1 ? '' : 's'}.`
+        );
+      }
+      if (stillMissing > 0) {
+        triggerToast(
+          `Could not generate QR tokens for ${stillMissing} student${stillMissing === 1 ? '' : 's'}.`,
+          'error'
         );
       }
     } catch (err) {
@@ -1114,7 +1122,14 @@ export default function App() {
 
   const handleCloudError = (actionLabel: string, err: unknown) => {
     console.error(`Cloud sync error (${actionLabel}):`, err);
-    triggerToast(`Cloud sync failed while ${actionLabel}. Please check your connection.`, 'error');
+    const message = err instanceof Error ? err.message : String(err || '');
+    const permissionDenied = /permission-denied|PERMISSION_DENIED/i.test(message);
+    triggerToast(
+      permissionDenied
+        ? `Cloud sync failed while ${actionLabel}. The school account does not have permission for that change.`
+        : `Cloud sync failed while ${actionLabel}. Please check your connection.`,
+      'error'
+    );
   };
 
   const handleLogExport = (entry: Omit<ExportHistoryRecord, 'id' | 'timestamp'>) => {
@@ -1234,7 +1249,7 @@ export default function App() {
     const target = students.find((s) => s.id === studentId);
     if (!target) return;
     const nextStatus = !target.isCardGenerated;
-    const nextDate = nextStatus ? new Date().toISOString().split('T')[0] : undefined;
+    const nextDate = nextStatus ? getLocalDateKey(new Date(), 'Asia/Kolkata') : undefined;
 
     setStudents((prev) =>
       prev.map((s) =>
@@ -1255,7 +1270,7 @@ export default function App() {
   const handleBulkGenerate = (studentIds: string[]) => {
     const uid = authUser?.uid;
     if (!uid || studentIds.length === 0) return;
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateKey(new Date(), 'Asia/Kolkata');
     setStudents((prev) =>
       prev.map((s) =>
         studentIds.includes(s.id)

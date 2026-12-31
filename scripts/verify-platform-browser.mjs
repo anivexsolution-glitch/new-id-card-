@@ -146,6 +146,13 @@ try {
  // Synthetic class fixture, not sourced from any actual student record.
  const now=new Date();await db.doc('users/qa_school_a/students/qa_student').set({id:'qa_student',ownerId:'qa_school_a',name:'Synthetic Student',classGrade:'8-A',rollNo:'01',cardStatus:'active',contactNumber:'9876543210',attendanceToken:testToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
  await db.doc('users/qa_school_a/students/qa_student_2').set({id:'qa_student_2',ownerId:'qa_school_a',name:'Forgot Card Student',classGrade:'8-A',rollNo:'02',cardStatus:'active',contactNumber:'9123456780',attendanceToken:forgotToken,attendanceTokenVersion:1,attendanceTokenAssignedAt:now.toISOString(),createdAt:now,updatedAt:now});
+ await db.doc('users/qa_school_a/students/qa_legacy_incomplete').set({id:'qa_legacy_incomplete',ownerId:'qa_school_a',name:'Legacy Incomplete',classGrade:'8-A',rollNo:'03',createdAt:now,updatedAt:now});
+ await a.reload();await a.getByRole('button',{name:/The ID Maker/}).click();await wait(a.getByText('Dashboard',{exact:true}).first());
+ let legacyToken='';
+ for(let n=0;n<40;n++){legacyToken=String((await db.doc('users/qa_school_a/students/qa_legacy_incomplete').get()).data()?.attendanceToken||'');if(legacyToken.length>=32)break;await new Promise(r=>setTimeout(r,300));}
+ assert.ok(legacyToken.length>=32,'legacy student without a token was not backfilled');
+ assert.equal((await db.doc('attendanceTokens/'+legacyToken).get()).exists,true);
+ check('School admin backfills a QR token for a legacy student missing newer profile fields');
  await a.getByRole('button',{name:/Switch Module/i}).first().click();await a.getByRole('button',{name:/Student Attendance/}).click();await a.getByText('Teachers & Classes',{exact:true}).first().click();await wait(a.getByText('Synthetic Teacher',{exact:true}).first());await a.getByRole('button',{name:'8 - A',exact:true}).first().click();await a.getByRole('button',{name:'Approve & Assign',exact:true}).click();for(let n=0;n<30;n++){member=(await db.doc('users/qa_school_a/teacherMemberships/qa_teacher').get()).data();if(member.status==='active')break;await new Promise(r=>setTimeout(r,300));}assert.equal(member.status,'active');await t.getByRole('button',{name:'Refresh Status'}).click();await wait(t.getByRole('heading',{name:'Attendance Overview',exact:true}));assert.equal(await t.getByRole('button',{name:/The ID Maker/}).count(),0);check('School admin approves teacher and assigns class; teacher portal unlocks only attendance');
  // Roster must already exist without requiring the administrator to click Sync Teacher Roster.
  const projection=(await db.doc('users/qa_school_a/teacherRoster/qa_student').get()).data();

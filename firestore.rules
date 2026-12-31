@@ -798,7 +798,6 @@ service cloud.firestore {
         allow update: if isVerifiedOwner(userId)
           && isSchoolAllowedAccess(userId)
           && isValidId(studentId)
-          && isValidStudent(incoming(), studentId, userId)
           && incoming().id == existing().id
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
@@ -809,37 +808,51 @@ service cloud.firestore {
           && (!('attendanceTokenVersion' in existing()) || (('attendanceTokenVersion' in incoming()) && incoming().attendanceTokenVersion == existing().attendanceTokenVersion))
           && (!('attendanceTokenAssignedAt' in existing()) || (('attendanceTokenAssignedAt' in incoming()) && incoming().attendanceTokenAssignedAt == existing().attendanceTokenAssignedAt))
           && (
-            // Action 1: Profile / photo / validity edit (plus optional first-time token assignment)
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'fatherName', 'motherName', 'contactNumber', 'dob',
-              'address', 'conveyance', 'session', 'rollNo', 'classGrade',
-              'bloodGroup', 'photoUrl', 'photoCrop', 'idCardNumber',
-              'emergencyContact', 'cardStatus', 'validUntil', 'statusReason',
-              'statusUpdatedAt', 'verificationId',
-              'attendanceToken', 'attendanceTokenVersion', 'attendanceTokenAssignedAt',
-              'updatedAt'
-            ]) ||
-            // Action 2: Card generation or lifecycle status toggle
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'isCardGenerated', 'generatedDate', 'cardStatus', 'validUntil',
-              'statusReason', 'statusUpdatedAt', 'verificationId', 'updatedAt'
-            ]) ||
-            // Action 3: Full record / rollover update (plus optional first-time token assignment)
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'fatherName', 'motherName', 'contactNumber', 'dob',
-              'address', 'conveyance', 'session', 'rollNo', 'classGrade',
-              'bloodGroup', 'photoUrl', 'photoCrop', 'idCardNumber',
-              'emergencyContact', 'isCardGenerated', 'generatedDate',
-              'cardStatus', 'validUntil', 'statusReason', 'statusUpdatedAt',
-              'verificationId',
-              'attendanceToken', 'attendanceTokenVersion', 'attendanceTokenAssignedAt',
-              'updatedAt'
-            ]) ||
-            // Action 4: Dedicated one-time idempotent attendance token backfill
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'attendanceToken', 'attendanceTokenVersion', 'attendanceTokenAssignedAt',
-              'updatedAt'
-            ])
+            // Action 4: Dedicated one-time token backfill. Legacy records may lack
+            // newer required profile fields; token assignment must still succeed.
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'attendanceToken', 'attendanceTokenVersion', 'attendanceTokenAssignedAt',
+                'updatedAt'
+              ])
+              && !('attendanceToken' in existing())
+              && isValidAttendanceToken(incoming().attendanceToken)
+              && incoming().attendanceTokenVersion is int
+              && incoming().attendanceTokenVersion == 1
+              && incoming().attendanceTokenAssignedAt is string
+              && incoming().attendanceTokenAssignedAt.size() <= 64
+            ) ||
+            (
+              isValidStudent(incoming(), studentId, userId)
+              && (
+                // Action 1: Profile / photo / validity edit (plus optional first-time token assignment)
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'fatherName', 'motherName', 'contactNumber', 'dob',
+                  'address', 'conveyance', 'session', 'rollNo', 'classGrade',
+                  'bloodGroup', 'photoUrl', 'photoCrop', 'idCardNumber',
+                  'emergencyContact', 'cardStatus', 'validUntil', 'statusReason',
+                  'statusUpdatedAt', 'verificationId',
+                  'attendanceToken', 'attendanceTokenVersion', 'attendanceTokenAssignedAt',
+                  'updatedAt'
+                ]) ||
+                // Action 2: Card generation or lifecycle status toggle
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'isCardGenerated', 'generatedDate', 'cardStatus', 'validUntil',
+                  'statusReason', 'statusUpdatedAt', 'verificationId', 'updatedAt'
+                ]) ||
+                // Action 3: Full record / rollover update (plus optional first-time token assignment)
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'fatherName', 'motherName', 'contactNumber', 'dob',
+                  'address', 'conveyance', 'session', 'rollNo', 'classGrade',
+                  'bloodGroup', 'photoUrl', 'photoCrop', 'idCardNumber',
+                  'emergencyContact', 'isCardGenerated', 'generatedDate',
+                  'cardStatus', 'validUntil', 'statusReason', 'statusUpdatedAt',
+                  'verificationId',
+                  'attendanceToken', 'attendanceTokenVersion', 'attendanceTokenAssignedAt',
+                  'updatedAt'
+                ])
+              )
+            )
           );
         allow delete: if isVerifiedOwner(userId)
           && isSchoolAllowedAccess(userId)

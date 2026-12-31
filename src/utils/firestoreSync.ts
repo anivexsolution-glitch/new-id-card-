@@ -1151,22 +1151,17 @@ export async function assignMissingAttendanceTokensCloud(
 
       if (pendingItems.length === 0) continue;
 
-      const maxAttempts = 5;
-      let committed = false;
-      let lastError: unknown = null;
-
-      for (let attempt = 1; attempt <= maxAttempts && !committed; attempt++) {
-        const batch = writeBatch(db);
-        const attemptTokens = new Map<string, { token: string; assignedAt: string }>();
-
-        for (const item of pendingItems) {
+      const commitStudentToken = async (item: { safeId: string; studentId: string; assignedAt: string }) => {
+        const maxAttempts = 5;
+        let lastError: unknown = null;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           let token: string;
           do {
             token = generateOpaqueAttendanceToken();
           } while (usedTokens.has(token));
           usedTokens.add(token);
-          attemptTokens.set(item.studentId, { token, assignedAt: item.assignedAt });
 
+          const batch = writeBatch(db);
           batch.update(doc(db, 'users', uid, 'students', item.safeId), {
             attendanceToken: token,
             attendanceTokenVersion: ATTENDANCE_QR_VERSION,
@@ -1178,25 +1173,37 @@ export async function assignMissingAttendanceTokensCloud(
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-        }
 
+          try {
+            await batch.commit();
+            resolvedMap.set(item.studentId, { token, assignedAt: item.assignedAt });
+            assignedCount += 1;
+            return;
+          } catch (err) {
+            lastError = err;
+            usedTokens.delete(token);
+            if (!isTokenCollisionError(err) || attempt === maxAttempts) {
+              throw err;
+            }
+          }
+        }
+        throw lastError || new Error('Failed to assign attendance token.');
+      };
+
+      // Commit per student so one legacy/invalid record cannot block the rest of the roster.
+      const failures: unknown[] = [];
+      for (const item of pendingItems) {
         try {
-          await batch.commit();
-          for (const [studentId, val] of attemptTokens.entries()) {
-            resolvedMap.set(studentId, val);
-          }
-          assignedCount += pendingItems.length;
-          committed = true;
+          await commitStudentToken(item);
         } catch (err) {
-          lastError = err;
-          if (!isTokenCollisionError(err) || attempt === maxAttempts) {
-            throw err;
-          }
+          failures.push(err);
         }
       }
-
-      if (!committed && lastError) {
-        throw lastError;
+      if (failures.length > 0 && assignedCount === 0) {
+        throw failures[0];
+      }
+      if (failures.length > 0) {
+        console.warn(`Attendance token backfill skipped ${failures.length} student record(s).`, failures[0]);
       }
     }
 

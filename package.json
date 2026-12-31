@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:offline": "node --import tsx scripts/verify-multischool-saas.ts && node --import tsx scripts/verify-teacher-rbac.ts && node --import tsx scripts/verify-attendance-system.ts && node --import tsx scripts/verify-attendance-qr.ts && node --import tsx scripts/verify-platform-operations.ts && node --import tsx scripts/verify-whatsapp-notifications.ts",
+    "test:offline": "node --import tsx scripts/verify-multischool-saas.ts && node --import tsx scripts/verify-teacher-rbac.ts && node --import tsx scripts/verify-attendance-system.ts && node --import tsx scripts/verify-attendance-qr.ts && node --import tsx scripts/verify-platform-operations.ts && node --import tsx scripts/verify-whatsapp-notifications.ts && node --import tsx scripts/verify-excel-import.ts",
     "test:rules": "firebase emulators:exec --config firebase.local-test.json --project demo-scholarcardpro --only firestore \"node scripts/verify-firestore-rules-emulator.mjs && node scripts/verify-platform-rules-emulator.mjs && node scripts/verify-whatsapp-rules-emulator.mjs\"",
     "test:browser": "firebase emulators:exec --config firebase.local-test.json --project demo-scholarcardpro --only firestore,auth \"node scripts/verify-platform-browser.mjs\""
   },

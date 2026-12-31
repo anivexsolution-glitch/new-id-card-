@@ -126,6 +126,8 @@ async function run() {
   await test('Asia/Kolkata midnight rollover (UTC 19:00 -> IST next day 00:30)', () => {
     const dt = new Date('2026-12-22T19:00:00.000Z');
     assert.equal(getLocalDateKey(dt, 'Asia/Kolkata'), '2026-12-23');
+    assert.equal(getLocalDateKey(new Date('2026-12-30T20:00:00.000Z'), 'Asia/Kolkata'), '2026-12-31');
+    assert.notEqual(new Date('2026-12-30T20:00:00.000Z').toISOString().slice(0, 10), '2026-12-31');
     assert.equal(getLocalTimeHHMM(dt, 'Asia/Kolkata'), '00:30');
     assert.equal(getLocalTimeHHMMSS(dt, 'Asia/Kolkata'), '00:30:00');
   });

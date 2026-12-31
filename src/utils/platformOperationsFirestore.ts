@@ -1,6 +1,7 @@
 import { collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { applyPayment, isDate, isMonth, MAX_BILL_PAISE, type MonthlyBill, type BillPayment, type PlatformNotice } from './platformBillingCore';
+import { isValidUpiId, normalizeUpiId, PLATFORM_PAYEE_NAME, type PlatformBillingSettings } from './platformUpi';
 const actor = () => { const u = auth.currentUser; if (!u?.emailVerified) throw new Error('Verified platform login required.'); return u.uid; };
 const billCollection = (schoolId: string) => collection(db,'platformBilling',schoolId,'months');
 const billRef = (schoolId:string, month:string) => doc(billCollection(schoolId), month);
@@ -9,6 +10,20 @@ const noticeCollection = (target:string) => collection(db,'platformNotices',targ
 export function subscribeBills(schoolId:string,onData:(rows:MonthlyBill[])=>void,onError:(e:unknown)=>void) {return onSnapshot(query(billCollection(schoolId),orderBy('month','desc')), snap=>onData(snap.docs.map(d=>d.data() as MonthlyBill)),onError);}
 export function subscribePayments(schoolId:string,month:string,onData:(rows:BillPayment[])=>void,onError:(e:unknown)=>void) {return onSnapshot(query(paymentCollection(schoolId,month),orderBy('createdAt','desc')), snap=>onData(snap.docs.map(d=>({ ...d.data(), id:d.id }) as BillPayment)),onError);}
 export function subscribeNotices(target:string,onData:(rows:PlatformNotice[])=>void,onError:(e:unknown)=>void) {return onSnapshot(query(noticeCollection(target),orderBy('createdAt','desc'),limit(50)),snap=>onData(snap.docs.map(d=>({...d.data(),id:d.id}) as PlatformNotice)),onError);}
+const billingSettingsRef = () => doc(db,'platformSettings','billing');
+export function subscribePlatformBillingSettings(onData:(settings:PlatformBillingSettings|null)=>void,onError:(e:unknown)=>void) {
+  return onSnapshot(billingSettingsRef(), snap => {
+    if (!snap.exists()) { onData(null); return; }
+    const data = snap.data() as PlatformBillingSettings;
+    onData({ upiId: String(data.upiId || ''), payeeName: String(data.payeeName || PLATFORM_PAYEE_NAME), updatedAtIso: String(data.updatedAtIso || ''), updatedBy: String(data.updatedBy || '') });
+  }, onError);
+}
+export async function savePlatformBillingSettings(upiId:string) {
+  const uid = actor();
+  const clean = normalizeUpiId(upiId);
+  if (!isValidUpiId(clean)) throw new Error('Enter a valid UPI ID such as school@upi.');
+  await setDoc(billingSettingsRef(), { upiId: clean, payeeName: PLATFORM_PAYEE_NAME, updatedAtIso: new Date().toISOString(), updatedBy: uid, updatedAt: serverTimestamp() });
+}
 export async function issueBill(input:{schoolId:string;month:string;amountPaise:number;dueDate:string;note:string}) {
   const uid=actor(); if (!isMonth(input.month)||!isDate(input.dueDate)||!Number.isSafeInteger(input.amountPaise)||input.amountPaise<=0||input.amountPaise>MAX_BILL_PAISE) throw new Error('Invalid month, due date or amount.');
   const ref=billRef(input.schoolId,input.month);

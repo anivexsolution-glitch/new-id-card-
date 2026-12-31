@@ -145,6 +145,7 @@ function toCleanConfig(ownerId: string, raw: Record<string, unknown> | undefined
       typeof raw.autoAbsentCutoffTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.autoAbsentCutoffTime)
         ? raw.autoAbsentCutoffTime
         : base.autoAbsentCutoffTime,
+    allowManualAttendance: raw.allowManualAttendance === true,
     notificationPref,
     guardianConsentRequired:
       typeof raw.guardianConsentRequired === 'boolean' ? raw.guardianConsentRequired : true,
@@ -216,6 +217,7 @@ function scheduleToConfig(ownerId: string, schedule: TeacherScheduleDoc | null):
       typeof schedule.autoAbsentCutoffTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.autoAbsentCutoffTime)
         ? schedule.autoAbsentCutoffTime
         : base.autoAbsentCutoffTime,
+    allowManualAttendance: schedule.allowManualAttendance === true,
     notificationPref: 'off',
     updatedAtIso: schedule.updatedAtIso || base.updatedAtIso,
   };
@@ -560,7 +562,12 @@ export function createFirestoreTeacherAttendanceAdapter(
           },
           async getRecordsBySession(ownerId, dateKey, classKey) {
             if (ownerId !== schoolOwnerId) return [];
-            return ctx.records.filter((r) => r.dateKey === dateKey && r.classKey === classKey);
+            const slug = normalizeClassSlug(classKey);
+            return ctx.records.filter(
+              (r) =>
+                r.dateKey === dateKey &&
+                (r.classKey === classKey || normalizeClassSlug(r.classSlug || r.classKey) === slug)
+            );
           },
           putSession(session) {
             if (session.status !== 'finalized') {
@@ -647,6 +654,50 @@ export function createFirestoreTeacherAttendanceAdapter(
               });
               return;
             }
+            if (record.source === 'manual' && (record.status === 'present' || record.status === 'late' || record.status === 'absent')) {
+              pendingWrites.push(() => {
+                const markedByEmail = String(auth.currentUser?.email || record.markedByEmail || '').slice(0, 254);
+                if (existingRecordIds.has(record.id)) {
+                  fsTx.update(ref, {
+                    classSlug: slug,
+                    status: record.status,
+                    source: 'manual',
+                    markedAtIso: record.markedAtIso,
+                    markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
+                    markedByUid: record.markedByUid,
+                    markedByEmail,
+                    note: String(record.note || 'Manual attendance').slice(0, 240),
+                    isCorrected: false,
+                    correctionCount: Math.max(0, Math.floor(record.correctionCount || 0)),
+                    updatedAt: serverTimestamp(),
+                  });
+                } else {
+                  fsTx.set(ref, {
+                    id: record.id,
+                    ownerId: record.ownerId,
+                    studentId: record.studentId,
+                    sessionId: record.sessionId,
+                    dateKey: record.dateKey,
+                    classSlug: slug,
+                    classKey: String(record.classKey || 'Unassigned').slice(0, 80),
+                    className: String(record.className || 'Unassigned').slice(0, 60),
+                    section: String(record.section || '').slice(0, 40),
+                    status: record.status,
+                    source: 'manual',
+                    markedAtIso: record.markedAtIso,
+                    markedTimeLocal: String(record.markedTimeLocal || '').slice(0, 16),
+                    markedByUid: record.markedByUid,
+                    markedByEmail,
+                    note: String(record.note || 'Manual attendance').slice(0, 240),
+                    isCorrected: false,
+                    correctionCount: 0,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              });
+              return;
+            }
             if (record.source === 'forgot_id' && (record.status === 'present' || record.status === 'late') && !existingRecordIds.has(record.id)) {
               pendingWrites.push(() => {
                 fsTx.set(ref, {
@@ -713,7 +764,7 @@ export function createFirestoreTeacherAttendanceAdapter(
           },
           putAudit(log) {
             if (
-              log.action !== 'mark_qr' && log.action !== 'finalize_session' && log.action !== 'mark_forgot_id'
+              log.action !== 'mark_qr' && log.action !== 'finalize_session' && log.action !== 'mark_forgot_id' && log.action !== 'mark_manual'
             ) {
               return;
             }
@@ -1041,6 +1092,7 @@ export async function saveAttendanceConfigCloud(
       typeof config.autoAbsentCutoffTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(config.autoAbsentCutoffTime)
         ? config.autoAbsentCutoffTime
         : '11:00',
+    allowManualAttendance: Boolean(config.allowManualAttendance),
     notificationPref: config.notificationPref,
     guardianConsentRequired: Boolean(config.guardianConsentRequired),
     defaultGuardianConsent: Boolean(config.defaultGuardianConsent),
@@ -1082,6 +1134,7 @@ export async function saveAttendanceConfigCloud(
             lateCutoffTime: proj.lateCutoffTime,
             autoAbsentEnabled: proj.autoAbsentEnabled,
             autoAbsentCutoffTime: proj.autoAbsentCutoffTime,
+            allowManualAttendance: proj.allowManualAttendance === true,
             updatedAtIso: nowIso,
             updatedAt: serverTimestamp(),
           });

@@ -118,7 +118,10 @@ try {
  let invoice=(await db.doc('platformBilling/qa_school_a/months/2026-12').get()).data();assert.equal(invoice.paidPaise,10000);assert.equal(invoice.amountPaise,25000);check('Monthly bill and offline partial receipt persist in emulator');
  await p.locator('#notice-target').selectOption('qa_school_a');await p.locator('#notice-title').fill('QA Alpha only');await p.locator('#notice-body').fill('Synthetic targeted notice');await p.getByRole('button',{name:'Preview announcement'}).click();await p.getByRole('button',{name:'Publish announcement'}).click();await wait(p.getByText('Announcement published in-app.',{exact:true}));
  await p.locator('#notice-target').selectOption('all');await p.locator('#notice-title').fill('QA All schools');await p.locator('#notice-body').fill('Synthetic platform notice');await p.getByRole('button',{name:'Preview announcement'}).click();await p.getByRole('button',{name:'Publish announcement'}).click();await wait(p.getByText('Announcement published in-app.',{exact:true}));
- for(const x of [a,b])await x.getByRole('button',{name:/Billing & platform announcements/}).click();await wait(a.getByText('QA Alpha only',{exact:true}));await wait(a.getByText('QA All schools',{exact:true}));await wait(b.getByText('QA All schools',{exact:true}));assert.equal(await b.getByText('QA Alpha only',{exact:true}).count(),0);await wait(a.getByText('2026-12',{exact:true}));assert.equal(await b.getByText('2026-12',{exact:true}).count(),0);check('Targeted notice and invoices isolated; broadcast visible to both');
+ for(const x of [a,b])await x.getByRole('button',{name:/Billing & platform announcements/}).click();await wait(a.getByRole('heading',{name:'QA Alpha only',exact:true}));await wait(a.getByRole('heading',{name:'QA All schools',exact:true}));await wait(b.getByRole('heading',{name:'QA All schools',exact:true}));assert.equal(await b.getByRole('heading',{name:'QA Alpha only',exact:true}).count(),0);await wait(a.getByRole('region',{name:'Billing status'}));assert.equal(await b.getByRole('region',{name:'Billing status'}).count(),0);check('Targeted notice and invoices isolated; broadcast visible to both');
+ await wait(a.getByRole('region',{name:'Platform announcement'}));
+ await p.locator('#platform-upi').fill('anivex@oksbi');await p.getByRole('button',{name:'Save UPI ID'}).click();await wait(p.getByText('UPI ID saved. School admins can now pay due bills from the top bar.',{exact:true}));
+ await a.getByRole('button',{name:'Pay this bill'}).click();await wait(a.getByText('UPI ID: anivex@oksbi',{exact:true}));check('School admin sees announcement and due-bill banners with Super Admin UPI payment details');
  for(const width of [320,360,390,430,768]){for(const x of [a,b]){await x.setViewportSize({width,height:844});await assertMobileWidth(x,'module chooser and billing '+width);}}
  await a.setViewportSize({width:390,height:844});await a.getByRole('button',{name:/Billing & platform announcements/}).click();await capture(a,'02-school-module-mobile');
  check('Module chooser and billing responsive at five screen widths');
@@ -198,6 +201,17 @@ try {
  assert.equal(forgotRecord.data().note,'Forgot ID Card');
  assert.ok(['present','late'].includes(forgotRecord.data().status));
  check('Teacher Forgot ID Card marks an unmarked assigned student without overwriting QR attendance');
+ await teacherNav.getByRole('button',{name:'Overview',exact:true}).click();
+ await t.getByRole('button',{name:'Submit / Finalize',exact:true}).click();
+ await wait(t.getByRole('button',{name:'Finalize & Mark Remaining Absent',exact:true}));
+ await t.getByRole('button',{name:'Finalize & Mark Remaining Absent',exact:true}).click();
+ let finalized=false;
+ for(let n=0;n<40;n++){const sessions=await db.collection('users/qa_school_a/attendanceSessions').get();finalized=sessions.docs.some(x=>x.data().status==='finalized');if(finalized)break;await new Promise(r=>setTimeout(r,300));}
+ assert.ok(finalized,'Teacher finalize did not persist a finalized session');
+ const todayRecords=await db.collection('users/qa_school_a/attendanceRecords').get();
+ assert.ok(todayRecords.docs.some(x=>x.data().source==='qr_camera'||x.data().source==='forgot_id'),'QR or Forgot ID marks should remain after finalize');
+ await wait(t.getByText('Finalized',{exact:true}));
+ check('Teacher Finalize persists after QR scan even when no open session existed');
  await teacherNav.getByRole('button',{name:'Class Register',exact:true}).click();
  await wait(t.getByText('Synthetic Student',{exact:true}).first());
  await t.getByText('Synthetic Student',{exact:true}).first().click();

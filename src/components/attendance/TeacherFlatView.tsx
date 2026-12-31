@@ -18,6 +18,8 @@ interface TeacherFlatProps {
   onSelectSection: (section: AttendanceSection) => void;
   onFinalizeSession: (input: AttendanceFinalizeInput) => Promise<boolean>;
   onForgotIdMark?: (studentId: string) => Promise<boolean>;
+  onManualMark?: (params: { studentId: string; dateKey: string; status: 'present' | 'late' | 'absent' }) => Promise<boolean>;
+  allowManualAttendance?: boolean;
   schoolName?: string;
   userName?: string;
   userEmail?: string;
@@ -173,6 +175,8 @@ export function TeacherFlatView({
   onSelectSection,
   onFinalizeSession,
   onForgotIdMark,
+  onManualMark,
+  allowManualAttendance = false,
   schoolName = 'School',
   userName = 'Teacher',
   userEmail = '',
@@ -193,6 +197,7 @@ export function TeacherFlatView({
   const { theme, toggleTheme } = useTeacherTheme();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [finalizeBusy, setFinalizeBusy] = useState(false);
+  const [manualBusyId, setManualBusyId] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotQuery, setForgotQuery] = useState('');
   const [forgotStudentId, setForgotStudentId] = useState('');
@@ -202,10 +207,11 @@ export function TeacherFlatView({
   const currentRows = useMemo(() => makeRows(students, records, today), [students, records, today]);
   const historyRows = useMemo(() => makeRows(students, records, date).filter(({student}) =>
     classFilter === 'all' || parseClassSection(student.classGrade).classKey === classFilter), [students, records, date, classFilter]);
-  const presentCount = currentRows.filter(row => attended(row.status)).length;
-  const pendingCount = currentRows.filter(row => !attended(row.status)).length;
   const presentOnlyCount = currentRows.filter(row => row.status === 'present').length;
   const lateCount = currentRows.filter(row => row.status === 'late').length;
+  const absentCount = currentRows.filter(row => row.status === 'absent').length;
+  const pendingCount = currentRows.filter(row => row.status === 'not_marked').length;
+  const presentCount = presentOnlyCount + lateCount;
   const unmarkedRows = currentRows.filter(row => row.status === 'not_marked');
   const todaySessions = sessions.filter(session => session.dateKey === today);
   const assignedClassKeys = assignedClasses.map(value => parseClassSection(value).classKey);
@@ -303,7 +309,82 @@ export function TeacherFlatView({
                 <div><dt>Assigned class</dt><dd>{classLabel}</dd></div>
               </dl>
               {onLogout && <button type="button" className="teacher-flat-account-signout" onClick={onLogout}>Sign Out</button>}
+              <footer className="teacher-flat-account-footer">
+                <p>Developed by Anivex Solution</p>
+                <p><a href="https://anivexsolution.in" target="_blank" rel="noopener noreferrer">anivexsolution.in</a></p>
+                <p><a href="mailto:info@anivexsolution.in">info@anivexsolution.in</a></p>
+              </footer>
             </section>
+            {allowManualAttendance && onManualMark && (
+              <section className="teacher-flat-manual" aria-label="Manual attendance">
+                <h2>Manual Attendance</h2>
+                <p>Mark Present, Absent, or Late for your assigned class. Finalize saves the session and notifies parents using the school WhatsApp settings.</p>
+                <ul>
+                  {currentRows.map(({ student, status }) => (
+                    <li key={student.id}>
+                      <div>
+                        <strong>{student.name}</strong>
+                        <span>Roll {student.rollNo || '—'} · {labels[status]}</span>
+                      </div>
+                      <div className="teacher-flat-manual-actions">
+                        {(['present', 'absent', 'late'] as const).map((next) => (
+                          <button
+                            type="button"
+                            key={next}
+                            disabled={finalizedToday || !dayInfo.isWorking || manualBusyId === student.id}
+                            aria-pressed={status === next}
+                            onClick={() => {
+                              void (async () => {
+                                setManualBusyId(student.id);
+                                try {
+                                  await onManualMark({ studentId: student.id, dateKey: today, status: next });
+                                } finally {
+                                  setManualBusyId('');
+                                }
+                              })();
+                            }}
+                          >
+                            {labels[next]}
+                          </button>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {canSubmitFinalize && (
+                  <button
+                    type="button"
+                    className="teacher-flat-finalize"
+                    disabled={finalizeBusy}
+                    onClick={() => {
+                      void (async () => {
+                        setFinalizeBusy(true);
+                        try {
+                          for (const classKey of assignedClassKeys) {
+                            const already = todaySessions.some(session =>
+                              (parseClassSection(session.classKey).classKey === classKey || session.id === makeSessionId(today, classKey))
+                              && session.status === 'finalized'
+                            );
+                            if (already) continue;
+                            await onFinalizeSession({
+                              dateKey: today,
+                              classKey,
+                              unmarkedAction: 'mark_absent',
+                              reason: 'Teacher finalized class attendance',
+                            });
+                          }
+                        } finally {
+                          setFinalizeBusy(false);
+                        }
+                      })();
+                    }}
+                  >
+                    {finalizeBusy ? 'Finalizing…' : 'Finalize'}
+                  </button>
+                )}
+                {finalizedToday && <p className="teacher-flat-finalized" role="status">Finalized</p>}
+              </section>
+            )}
           </>
         ) : activeSection === 'overview' ? (
           <>
@@ -328,9 +409,10 @@ export function TeacherFlatView({
                 <ProgressRing value={presentCount} total={students.length} />
               </div>
               <dl className="teacher-flat-metrics">
-                <div><dd>{presentCount}</dd><dt>Present</dt></div>
+                <div><dd>{presentOnlyCount}</dd><dt>Present</dt></div>
+                <div><dd>{lateCount}</dd><dt>Late</dt></div>
+                <div><dd>{absentCount}</dd><dt>Absent</dt></div>
                 <div><dd>{pendingCount}</dd><dt>Pending</dt></div>
-                <div><dd>{students.length}</dd><dt>Total</dt></div>
               </dl>
               <p className="teacher-flat-scan-caption">{presentCount} of {students.length} {students.length === 1 ? 'student' : 'students'} scanned</p>
             </section>

@@ -6,7 +6,8 @@ import { TEACHER_ANDROID } from './teacherAndroid';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth, db } from './firebase';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   ActiveNavTab,
   AuthenticatedUser,
@@ -64,6 +65,12 @@ import { ExportHistoryView } from './components/export/ExportHistoryView';
 import { SettingsView } from './components/settings/SettingsView';
 import { LoginIntent, LoginView } from './components/auth/LoginView';
 import { HelpSupportModal } from './components/ui/EnterpriseUI';
+import { SchoolBillingBanners } from './components/saas/SchoolBillingBanners';
+import {
+  clearTeacherStartupCache,
+  readTeacherStartupCache,
+  writeTeacherStartupCache,
+} from './utils/teacherStartupCache';
 import {
   AttendanceSection,
   AttendanceWorkspaceView,
@@ -160,7 +167,7 @@ import {
   isFastScanPrepared,
   prepareFastQrAttendanceScan,
 } from './utils/attendanceScanFast';
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const ADMIN_DRAFT_KEY = 'scp_pending_admin_draft';
 const TEACHER_DRAFT_KEY = 'scp_pending_teacher_draft';
@@ -217,6 +224,7 @@ export default function App() {
   );
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [syncingWorkspace, setSyncingWorkspace] = useState<boolean>(false);
+  const [workspaceError, setWorkspaceError] = useState<string>('');
   const [studentsLoaded, setStudentsLoaded] = useState<boolean>(false);
   const [isBackfillingTokens, setIsBackfillingTokens] = useState<boolean>(false);
   const autoBackfillAttemptedUidRef = useRef<string | null>(null);
@@ -359,6 +367,24 @@ export default function App() {
     setAuthUser(nextUser);
     setAuthReady(true);
     setSyncingWorkspace(true);
+    setWorkspaceError('');
+
+    const cachedTeacher = TEACHER_ANDROID || loginIntentRef.current === 'teacher'
+      ? readTeacherStartupCache(firebaseUser.uid)
+      : null;
+    if (cachedTeacher?.membership?.status === 'active' && cachedTeacher.directory) {
+      setTeacherMode('active');
+      setTeacherSchoolOwnerId(cachedTeacher.ownerId);
+      setTeacherSchoolName(cachedTeacher.schoolName || cachedTeacher.directory.schoolName || 'School');
+      setTeacherSchedule(cachedTeacher.schedule);
+      setTeacherOwnAssignments(cachedTeacher.assignments);
+      setTeacherRoster(cachedTeacher.roster);
+      setAttendanceSessions(cachedTeacher.sessions);
+      setAttendanceRecords(cachedTeacher.records);
+      setActiveTab('attendance');
+      setAttendanceSection('overview');
+      setSyncingWorkspace(false);
+    }
 
     try {
       const currentIntent = TEACHER_ANDROID ? 'teacher' : loginIntentRef.current;
@@ -381,7 +407,12 @@ export default function App() {
 
       // 2. Check if this verified-email user is redeeming a single-use invite or already belongs to a school as Teacher
       if (firebaseUser.emailVerified && firebaseUser.email) {
-        const lookup = await lookupTeacherDirectoryCloud(firebaseUser.uid);
+        const lookupPromise = lookupTeacherDirectoryCloud(firebaseUser.uid);
+        const cachedOwnerId = cachedTeacher?.ownerId;
+        const membershipPrefetch = cachedOwnerId
+          ? getDoc(doc(db, 'users', cachedOwnerId, 'teacherMemberships', firebaseUser.uid)).catch(() => null)
+          : Promise.resolve(null);
+        const [lookup] = await Promise.all([lookupPromise, membershipPrefetch]);
         if (!isActive() || auth.currentUser?.uid !== firebaseUser.uid) return;
 
         if (lookup.status === 'pending' && lookup.directory) {
@@ -531,6 +562,7 @@ export default function App() {
     } catch (err) {
       console.error('Failed to initialize isolated cloud workspace:', err);
       if (isActive()) {
+        setWorkspaceError('Failed to sync your cloud workspace. Please refresh and try again.');
         triggerToast('Failed to sync your cloud workspace. Please refresh and try again.', 'error');
       }
     } finally {
@@ -577,6 +609,7 @@ export default function App() {
       setTeacherSchedule(null);
       setTeacherRoster([]);
       setTeacherOwnAssignments([]);
+      setWorkspaceError('');
       setActiveModule('none');
       setSchoolStatus('none');
       setSchoolSummary(null);
@@ -932,6 +965,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
+      if (authUser?.uid) clearTeacherStartupCache(authUser.uid);
       await clearLegacyLocalCaches();
       await signOut(auth);
       setActiveTab('dashboard');
@@ -1488,6 +1522,7 @@ export default function App() {
         lateCutoffTime: teacherSchedule.lateCutoffTime,
         autoAbsentEnabled: teacherSchedule.autoAbsentEnabled === true,
         autoAbsentCutoffTime: teacherSchedule.autoAbsentCutoffTime || '11:00',
+        allowManualAttendance: teacherSchedule.allowManualAttendance === true,
         notificationPref: 'off',
         updatedAtIso: teacherSchedule.updatedAtIso,
       }
@@ -1500,6 +1535,53 @@ export default function App() {
       whatsappSettingsRef.current = settings;
     });
   }, [isTeacherPortal, teacherSchoolOwnerId, authUser?.uid, onPlatformAdminRoute]);
+
+  useEffect(() => {
+    if (!authUser?.uid || teacherMode !== 'active' || !teacherSchoolOwnerId) return;
+    writeTeacherStartupCache({
+      uid: authUser.uid,
+      ownerId: teacherSchoolOwnerId,
+      schoolName: teacherSchoolName,
+      directory: {
+        uid: authUser.uid,
+        ownerId: teacherSchoolOwnerId,
+        schoolName: teacherSchoolName,
+        inviteCode: '',
+        emailLower: (authUser.email || '').toLowerCase(),
+        status: 'active',
+        joinedAtIso: '',
+      },
+      membership: {
+        uid: authUser.uid,
+        ownerId: teacherSchoolOwnerId,
+        inviteCode: '',
+        email: authUser.email || '',
+        emailLower: (authUser.email || '').toLowerCase(),
+        displayName: authUser.displayName || '',
+        role: 'teacher',
+        status: 'active',
+        joinedAtIso: '',
+      },
+      schedule: teacherSchedule,
+      assignments: teacherOwnAssignments,
+      roster: teacherRoster,
+      sessions: attendanceSessions,
+      records: attendanceRecords,
+      savedAt: Date.now(),
+    });
+  }, [
+    authUser?.uid,
+    authUser?.email,
+    authUser?.displayName,
+    teacherMode,
+    teacherSchoolOwnerId,
+    teacherSchoolName,
+    teacherSchedule,
+    teacherOwnAssignments,
+    teacherRoster,
+    attendanceSessions,
+    attendanceRecords,
+  ]);
 
   useEffect(() => {
     return registerAttendanceQrMarkedHook((event) => {
@@ -1705,15 +1787,34 @@ export default function App() {
   }): Promise<boolean> => {
     const uid = authUser?.uid;
     if (!uid) return false;
-    if (currentOperatorRole !== 'admin' || isTeacherPortal) {
+    if (isTeacherPortal) {
+      if (currentOperatorRole !== 'teacher') {
+        triggerToast('Only the assigned class teacher can mark manual attendance.', 'error');
+        return false;
+      }
+      if (teacherReadOnlyConfig.allowManualAttendance !== true) {
+        triggerToast('Manual attendance is disabled by the school administrator.', 'error');
+        return false;
+      }
+    } else if (currentOperatorRole !== 'admin') {
       triggerToast('Only the school administrator can manually mark attendance.', 'error');
       return false;
     }
-    const engine = createFirestoreAttendanceEngine(
-      () => ({ ownerId: uid, students: studentsRef.current, records: attendanceRecordsRef.current }),
-      schoolSettings.schoolName
-    );
     try {
+      const engine = isTeacherPortal
+        ? createFirestoreTeacherAttendanceEngine(
+            teacherSchoolOwnerId,
+            teacherSchoolName,
+            () => ({
+              roster: teacherRosterRef.current,
+              records: attendanceRecordsRef.current,
+              schedule: teacherScheduleRef.current,
+            })
+          )
+        : createFirestoreAttendanceEngine(
+            () => ({ ownerId: uid, students: studentsRef.current, records: attendanceRecordsRef.current }),
+            schoolSettings.schoolName
+          );
       const res = await engine.markManual({
         ownerId: isTeacherPortal ? teacherSchoolOwnerId : uid,
         operator: currentOperatorContext,
@@ -1726,17 +1827,18 @@ export default function App() {
         triggerToast(res.message, 'error');
         return false;
       }
+      const rosterStudent = teacherRosterRef.current.find((row) => row.studentId === params.studentId);
       const student = studentsRef.current.find((row) => row.id === params.studentId);
-      if (student && (params.status === 'present' || params.status === 'late' || params.status === 'absent')) {
+      if ((student || rosterStudent) && (params.status === 'present' || params.status === 'late' || params.status === 'absent')) {
         queueAttendanceWhatsApp({
-          schoolId: uid,
-          schoolName: schoolSettings.schoolName,
-          settings: attendanceConfigRef.current,
-          studentId: student.id,
-          studentName: student.name,
-          className: student.classGrade || res.record.classKey,
-          rollNumber: student.rollNo || '',
-          parentPhone: student.contactNumber || '',
+          schoolId: isTeacherPortal ? teacherSchoolOwnerId : uid,
+          schoolName: isTeacherPortal ? teacherSchoolName || schoolSettings.schoolName : schoolSettings.schoolName,
+          settings: isTeacherPortal ? whatsappSettingsRef.current : attendanceConfigRef.current,
+          studentId: params.studentId,
+          studentName: rosterStudent?.name || student?.name || params.studentId,
+          className: rosterStudent?.classKey || student?.classGrade || res.record.classKey,
+          rollNumber: rosterStudent?.rollNo || student?.rollNo || '',
+          parentPhone: rosterStudent?.contactNumber || student?.contactNumber || '',
           attendanceDate: params.dateKey,
           attendanceStatus: params.status,
           markedTimeLocal: res.record.markedTimeLocal,
@@ -2119,17 +2221,34 @@ export default function App() {
     }
   };
 
-  if (!authReady || syncingWorkspace) {
+  if (workspaceError && (!authReady || syncingWorkspace || teacherMode === 'none')) {
     return (
       <div className="min-h-screen bg-[#F5F6F7] flex flex-col items-center justify-center p-6 text-[#202B38]">
         <div className="bg-white border border-[#E3E7EB] rounded-[12px] shadow-sm px-8 py-6 flex flex-col items-center gap-3 max-w-sm text-center">
-          <Loader2 className="w-7 h-7 text-[#24364B] animate-spin" />
-          <p className="text-sm font-bold text-[#202B38]">
-            {authReady ? 'Syncing your private workspace...' : 'Checking authentication...'}
-          </p>
-          <p className="text-xs text-[#75808C]">
-            Loading school settings, student roster, and templates from Firebase Cloud.
-          </p>
+          <p className="text-sm font-bold text-[#202B38]">Could not open ScholarCard</p>
+          <p className="text-xs text-[#75808C]">{workspaceError}</p>
+          <button type="button" className="min-h-11 px-4 rounded-lg bg-[#24364B] text-white text-sm font-semibold" onClick={() => setAuthReloadNonce((n) => n + 1)}>
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authReady || (syncingWorkspace && teacherMode !== 'active')) {
+    return (
+      <div className="min-h-screen bg-[#F5F6F7] p-4 text-[#202B38]" aria-busy="true" aria-label="Loading ScholarCard">
+        <div className="mx-auto w-full max-w-[850px] space-y-3 pt-6">
+          <div className="h-8 w-40 rounded-lg bg-[#E3E7EB] animate-pulse" />
+          <div className="h-28 rounded-2xl bg-white border border-[#E3E7EB] animate-pulse" />
+          <div className="grid grid-cols-4 gap-2">
+            <div className="h-16 rounded-xl bg-white border border-[#E3E7EB] animate-pulse" />
+            <div className="h-16 rounded-xl bg-white border border-[#E3E7EB] animate-pulse" />
+            <div className="h-16 rounded-xl bg-white border border-[#E3E7EB] animate-pulse" />
+            <div className="h-16 rounded-xl bg-white border border-[#E3E7EB] animate-pulse" />
+          </div>
+          <div className="h-12 rounded-full bg-[#E3E7EB] animate-pulse" />
+          <div className="h-40 rounded-2xl bg-white border border-[#E3E7EB] animate-pulse" />
         </div>
       </div>
     );
@@ -2297,6 +2416,7 @@ export default function App() {
               onMarkManual={handleAttendanceManualMark}
               onFinalizeSession={handleAttendanceFinalize}
               onForgotIdMark={handleForgotIdMark}
+              allowManualAttendance={teacherReadOnlyConfig.allowManualAttendance === true}
               onCorrectAttendance={handleAttendanceCorrection}
               onSaveConfig={handleSaveAttendanceConfig}
               onUpsertOperator={handleUpsertAttendanceOperator}
@@ -2423,6 +2543,7 @@ export default function App() {
             accessMode="attendance"
             onSwitchModule={handleSwitchModule}
           />
+          <SchoolBillingBanners schoolId={authUser.uid} />
 
           {toastState && (
             <div className="no-print workspace-toast fixed z-50 bg-[#202B38] text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-start gap-2 border border-[#E3E7EB]/20">
@@ -2517,6 +2638,7 @@ export default function App() {
           accessMode="id_maker"
           onSwitchModule={handleSwitchModule}
         />
+        <SchoolBillingBanners schoolId={authUser.uid} />
 
         {toastState && (
           <div className="no-print workspace-toast fixed z-50 bg-[#202B38] text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-start gap-2 border border-[#E3E7EB]/20">

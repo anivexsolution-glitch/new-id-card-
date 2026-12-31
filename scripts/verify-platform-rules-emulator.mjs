@@ -165,6 +165,32 @@ try {
   ownerBatch.set(doc(a,'users','school_a','attendanceRecords',rid),{id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class I - A',className:'Class I',section:'A',status:'late',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'11:39:00',markedByUid:'school_a',markedByEmail:'school_a@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
   await assertSucceeds(ownerBatch.commit());
  });
+ await test('Teacher finalize succeeds after QR scans with no pre-created session',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-','');
+  const classSlug='class_fin_qr', sid='ses_'+compact+'_'+classSlug;
+  const marked='std_fin_qr_marked', unmarked='std_fin_qr_unmarked';
+  const teacherIa=ctx('teacher_ia');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'users','school_a'),{uid:'school_a'});
+    await setDoc(doc(d,'schoolSummaries','school_a'),{schoolId:'school_a', ownerId:'school_a', status:'active', enabledModules:{idMaker:true, attendance:true}});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,classKey:'Class Fin - QR',teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',marked),{ownerId:'school_a',studentId:marked,classSlug,classKey:'Class Fin - QR'});
+    await setDoc(doc(d,'users','school_a','teacherRoster',unmarked),{ownerId:'school_a',studentId:unmarked,classSlug,classKey:'Class Fin - QR'});
+    await setDoc(doc(d,'users','school_a','attendanceRecords','att_'+compact+'_'+marked),{id:'att_'+compact+'_'+marked,ownerId:'school_a',studentId:marked,sessionId:sid,dateKey,classSlug,classKey:'Class Fin - QR',className:'Class Fin',section:'QR',status:'present',source:'qr_camera',markedAtIso:new Date().toISOString(),markedTimeLocal:'08:00:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'',isCorrected:false,correctionCount:0,createdAt:new Date(),updatedAt:new Date()});
+  });
+  const nowIso=new Date().toISOString();
+  const absentRid='att_'+compact+'_'+unmarked;
+  const finalizeBatch=writeBatch(teacherIa);
+  finalizeBatch.set(doc(teacherIa,'users','school_a','attendanceSessions',sid),{id:sid,ownerId:'school_a',dateKey,classSlug,classKey:'Class Fin - QR',className:'Class Fin',section:'QR',timezone:'Asia/Kolkata',status:'finalized',isHoliday:false,holidayReason:'',entryStartTime:'07:30',lateCutoffTime:'08:15',finalizedAtIso:nowIso,finalizedByUid:'teacher_ia',finalizedByEmail:'teacher_ia@qa.example',presentCount:1,lateCount:0,absentCount:1,leaveCount:0,totalStudents:2,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  finalizeBatch.set(doc(teacherIa,'users','school_a','attendanceRecords',absentRid),{id:absentRid,ownerId:'school_a',studentId:unmarked,sessionId:sid,dateKey,classSlug,classKey:'Class Fin - QR',className:'Class Fin',section:'QR',status:'absent',source:'finalize',markedAtIso:nowIso,markedTimeLocal:'11:05:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'Teacher finalized class attendance',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  finalizeBatch.set(doc(teacherIa,'users','school_a','attendanceAuditLogs','aud_fin_qr_'+compact+'_ia'),{id:'aud_fin_qr_'+compact+'_ia',ownerId:'school_a',dateKey,studentId:'SESSION',recordId:'',sessionId:sid,action:'finalize_session',previousStatus:'not_marked',newStatus:'absent',reason:'Finalized; marked 1 remaining absent',actorUid:'teacher_ia',actorEmail:'teacher_ia@qa.example',actorRole:'teacher',source:'finalize',occurredAtIso:nowIso,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertSucceeds(finalizeBatch.commit());
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceSessions',sid))).data().status,'finalized');
+  assert.equal((await getDoc(doc(teacherIa,'users','school_a','attendanceRecords',absentRid))).data().status,'absent');
+ });
  await test('Teacher finalize succeeds with an already-open session and stays under the 1000-expression ceiling',async()=>{
   const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const compact=dateKey.replaceAll('-','');
@@ -269,5 +295,33 @@ try {
  });
  await test('Disabled module blocks direct Firestore reads',async()=>{await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await setDoc(doc(d,'users','school_a'),{uid:'school_a'});await setDoc(doc(d,'users','school_a','customTemplates','qa'),{ownerId:'school_a'});await setDoc(doc(d,'users','school_a','attendanceConfig','default'),{ownerId:'school_a'});await updateDoc(doc(d,'schoolSummaries','school_a'),{enabledModules:{idMaker:false,attendance:false}})});await assertFails(getDoc(doc(a,'users','school_a','customTemplates','qa')));await assertFails(getDoc(doc(a,'users','school_a','attendanceConfig','default')));});
  await test('Suspended school keeps own billing and notices, not workspace',async()=>{await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'schoolSummaries','school_a'),{status:'suspended'}));await assertSucceeds(getDoc(bill(a)));await assertSucceeds(getDoc(notice(a,'school_a','notice1')));await assertFails(getDocs(collection(a,'users','school_a','students')));});
+ await test('Super Admin can save UPI settings; school admin can read them',async()=>{
+  const billing=doc(sa,'platformSettings','billing');
+  await assertSucceeds(setDoc(billing,{upiId:'anivex@oksbi',payeeName:'Anivex Solution',updatedAtIso:new Date().toISOString(),updatedBy:'platform_ops',updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(a,'platformSettings','billing')));
+  await assertFails(setDoc(doc(a,'platformSettings','billing'),{upiId:'hack@oksbi',payeeName:'Anivex Solution',updatedAtIso:new Date().toISOString(),updatedBy:'school_a',updatedAt:serverTimestamp()}));
+  await assertFails(getDoc(doc(teacher,'platformSettings','billing')));
+ });
+ await test('Teacher manual attendance is denied until the school enables the toggle',async()=>{
+  const dateKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const compact=dateKey.replaceAll('-','');
+  const classSlug='class_manual_1', sid='ses_'+compact+'_'+classSlug, student='std_manual_1';
+  const teacherIa=ctx('teacher_ia');
+  await env.withSecurityRulesDisabled(async c=>{
+    const d=c.firestore();
+    await setDoc(doc(d,'schoolSummaries','school_a'),{schoolId:'school_a', ownerId:'school_a', status:'active', enabledModules:{idMaker:true, attendance:true}});
+    await setDoc(doc(d,'users','school_a','teacherMemberships','teacher_ia'),{ownerId:'school_a',role:'teacher',status:'active',emailLower:'teacher_ia@qa.example'});
+    await setDoc(doc(d,'users','school_a','classAssignments',classSlug),{ownerId:'school_a',classSlug,classKey:'Class Manual - 1',teacherUid:'teacher_ia',teacherEmailLower:'teacher_ia@qa.example',status:'active'});
+    await setDoc(doc(d,'users','school_a','teacherSchedule','default'),{ownerId:'school_a',schoolName:'QA',timezone:'Asia/Kolkata',workingDays:[1,2,3,4,5,6],holidays:[],entryStartTime:'07:30',lateCutoffTime:'08:15',autoAbsentEnabled:true,autoAbsentCutoffTime:'11:00',allowManualAttendance:false,updatedAtIso:new Date().toISOString(),createdAt:new Date(),updatedAt:new Date()});
+    await setDoc(doc(d,'users','school_a','teacherRoster',student),{ownerId:'school_a',studentId:student,classSlug,classKey:'Class Manual - 1'});
+  });
+  const rid='att_'+compact+'_'+student;
+  const payload={id:rid,ownerId:'school_a',studentId:student,sessionId:sid,dateKey,classSlug,classKey:'Class Manual - 1',className:'Class Manual',section:'1',status:'present',source:'manual',markedAtIso:new Date().toISOString(),markedTimeLocal:'09:00:00',markedByUid:'teacher_ia',markedByEmail:'teacher_ia@qa.example',note:'Manual attendance',isCorrected:false,correctionCount:0,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  await assertFails(setDoc(doc(teacherIa,'users','school_a','attendanceRecords',rid),payload));
+  await env.withSecurityRulesDisabled(async c=>{
+    await updateDoc(doc(c.firestore(),'users','school_a','teacherSchedule','default'),{allowManualAttendance:true});
+  });
+  await assertSucceeds(setDoc(doc(teacherIa,'users','school_a','attendanceRecords',rid),payload));
+ });
  console.log(`PASS ${count} platform Firestore emulator test groups.`);
 }finally{await env.cleanup()}

@@ -2155,6 +2155,125 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function validPaymentUtr(utr) {
+      return utr is string && (utr.matches('^[0-9]{12}$') || utr.matches('^[A-Z0-9][A-Z0-9\\-/]{5,31}$'));
+    }
+    function isSchoolBillingOwner(schoolId) {
+      return hasVerifiedEmail() && request.auth.uid == schoolId && isKnownSchool(schoolId);
+    }
+
+    match /platformBannerSettings/{docId} {
+      allow get: if docId == 'global' && (isPlatformSuperAdmin() || isSchoolBillingOwner(request.auth.uid));
+      allow list: if false;
+      allow create, update: if isPlatformSuperAdmin() && docId == 'global'
+        && incoming().keys().hasOnly(['announcementEnabled','billingEnabled','updatedAtIso','updatedBy','updatedAt'])
+        && incoming().announcementEnabled is bool && incoming().billingEnabled is bool
+        && incoming().updatedAtIso is string && incoming().updatedAtIso.size() <= 64
+        && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /platformBannerSchools/{schoolId} {
+      allow get: if isPlatformSuperAdmin() || isSchoolBillingOwner(schoolId);
+      allow list: if isPlatformSuperAdmin();
+      allow create, update: if isPlatformSuperAdmin() && isKnownSchool(schoolId)
+        && incoming().keys().hasOnly(['schoolId','announcementEnabled','billingEnabled','updatedAtIso','updatedBy','updatedAt'])
+        && incoming().schoolId == schoolId
+        && incoming().announcementEnabled is bool && incoming().billingEnabled is bool
+        && incoming().updatedAtIso is string && incoming().updatedAtIso.size() <= 64
+        && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if isPlatformSuperAdmin();
+    }
+
+    match /platformPaymentSubmissions/{submissionId} {
+      allow get: if isPlatformSuperAdmin() || (isSchoolBillingOwner(resource.data.schoolId));
+      allow list: if isPlatformSuperAdmin() || (hasVerifiedEmail() && resource.data.schoolId == request.auth.uid);
+      allow create: if isSchoolBillingOwner(incoming().schoolId)
+        && isValidId(submissionId) && incoming().id == submissionId
+        && incoming().keys().hasOnly(['id','schoolId','month','amountPaise','dueDate','utr','utrKey','submittedBy','submittedByEmail','status','rejectReason','reviewedBy','createdAt'])
+        && validBillMonth(incoming().month) && validBillDate(incoming().dueDate)
+        && incoming().amountPaise is int && incoming().amountPaise > 0 && incoming().amountPaise <= 100000000
+        && validPaymentUtr(incoming().utr) && incoming().utrKey is string && incoming().utrKey.size() == 64
+        && incoming().submittedBy == request.auth.uid
+        && incoming().submittedByEmail is string && incoming().submittedByEmail.size() <= 254
+        && incoming().status == 'pending' && incoming().rejectReason == '' && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/platformBilling/$(incoming().schoolId)/months/$(incoming().month))
+        && incoming().amountPaise == get(/databases/$(database)/documents/platformBilling/$(incoming().schoolId)/months/$(incoming().month)).data.amountPaise - get(/databases/$(database)/documents/platformBilling/$(incoming().schoolId)/months/$(incoming().month)).data.paidPaise
+        && getAfter(/databases/$(database)/documents/platformUtrClaims/$(incoming().utrKey)).data.submissionId == submissionId
+        && getAfter(/databases/$(database)/documents/platformUtrClaims/$(incoming().utrKey)).data.status == 'pending'
+        && getAfter(/databases/$(database)/documents/platformPaymentLocks/$(incoming().schoolId + '_' + incoming().month)).data.submissionId == submissionId
+        && getAfter(/databases/$(database)/documents/platformPaymentLocks/$(incoming().schoolId + '_' + incoming().month)).data.status == 'pending';
+      allow update: if isPlatformSuperAdmin()
+        && existing().status == 'pending'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status','rejectReason','reviewedBy','reviewedAt'])
+        && incoming().status in ['verified','rejected']
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().reviewedAt == request.time
+        && incoming().rejectReason is string && incoming().rejectReason.size() <= 300
+        && (incoming().status == 'verified' ? incoming().rejectReason == '' : incoming().rejectReason.size() >= 3);
+      allow delete: if false;
+    }
+
+    match /platformUtrClaims/{utrKey} {
+      allow get: if isPlatformSuperAdmin()
+        || (hasVerifiedEmail() && isKnownSchool(request.auth.uid)
+          && (!exists(/databases/$(database)/documents/platformUtrClaims/$(utrKey)) || resource.data.schoolId == request.auth.uid));
+      allow list: if false;
+      allow create: if isSchoolBillingOwner(incoming().schoolId)
+        && incoming().keys().hasOnly(['utr','utrKey','schoolId','submissionId','status','updatedAt'])
+        && incoming().utrKey == utrKey && validPaymentUtr(incoming().utr)
+        && isValidId(incoming().submissionId) && incoming().status == 'pending'
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/platformPaymentSubmissions/$(incoming().submissionId)).data.utrKey == utrKey;
+      allow update: if (
+          isSchoolBillingOwner(existing().schoolId)
+          && existing().status == 'rejected'
+          && incoming().schoolId == existing().schoolId
+          && incoming().utrKey == utrKey
+          && incoming().status == 'pending'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['schoolId','submissionId','status','updatedAt','utr'])
+          && incoming().updatedAt == request.time
+        ) || (
+          isPlatformSuperAdmin()
+          && existing().status == 'pending'
+          && incoming().status in ['verified','rejected']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status','updatedAt'])
+          && incoming().updatedAt == request.time
+        );
+      allow delete: if false;
+    }
+
+    match /platformPaymentLocks/{lockId} {
+      allow get: if isPlatformSuperAdmin()
+        || (hasVerifiedEmail() && isKnownSchool(request.auth.uid)
+          && (lockId.matches('^' + request.auth.uid + '_20[0-9]{2}-(0[1-9]|1[0-2])$')
+            || (exists(/databases/$(database)/documents/platformPaymentLocks/$(lockId)) && resource.data.schoolId == request.auth.uid)));
+      allow list: if false;
+      allow create: if isSchoolBillingOwner(incoming().schoolId)
+        && lockId == incoming().schoolId + '_' + incoming().month
+        && incoming().keys().hasOnly(['schoolId','month','submissionId','status','updatedAt'])
+        && validBillMonth(incoming().month) && isValidId(incoming().submissionId)
+        && incoming().status == 'pending' && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/platformPaymentSubmissions/$(incoming().submissionId)).data.schoolId == incoming().schoolId;
+      allow update: if (
+          isSchoolBillingOwner(existing().schoolId)
+          && existing().status == 'rejected'
+          && incoming().schoolId == existing().schoolId
+          && incoming().month == existing().month
+          && incoming().status == 'pending'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['submissionId','status','updatedAt'])
+          && incoming().updatedAt == request.time
+        ) || (
+          isPlatformSuperAdmin()
+          && existing().status == 'pending'
+          && incoming().status in ['verified','rejected']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status','updatedAt'])
+          && incoming().updatedAt == request.time
+        );
+      allow delete: if false;
+    }
+
     // Immutable append-only platform audit trail (Super Admin only).
     match /platformAuditLogs/{auditId} {
       allow get, list: if isPlatformSuperAdmin();

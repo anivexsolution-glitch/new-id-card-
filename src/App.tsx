@@ -67,6 +67,7 @@ import { SettingsView } from './components/settings/SettingsView';
 import { LoginIntent, LoginView } from './components/auth/LoginView';
 import { HelpSupportModal } from './components/ui/EnterpriseUI';
 import { SchoolBillingBanners } from './components/saas/SchoolBillingBanners';
+import { SchoolPayBillView } from './components/saas/SchoolPayBillView';
 import {
   clearTeacherStartupCache,
   readTeacherStartupCache,
@@ -176,6 +177,14 @@ const TEACHER_DRAFT_KEY = 'scp_pending_teacher_draft';
 function isPlatformAdminRoute(): boolean {
   try {
     return window.location.pathname.replace(/\/+$/, '') === '/platform-admin';
+  } catch {
+    return false;
+  }
+}
+
+function isPayBillRoute(): boolean {
+  try {
+    return window.location.pathname.replace(/\/+$/, '') === '/pay-bill';
   } catch {
     return false;
   }
@@ -2494,6 +2503,18 @@ export default function App() {
         currentUser={authUser}
         mode="suspended"
         summary={schoolSummary}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (!TEACHER_ANDROID && isPayBillRoute()) {
+    return (
+      <SchoolPayBillView
+        schoolId={authUser.uid}
+        schoolName={schoolSummary?.schoolName || schoolSettings.schoolName}
+        userEmail={authUser.email}
+        onBack={() => window.location.assign('/')}
         onLogout={handleLogout}
       />
     );

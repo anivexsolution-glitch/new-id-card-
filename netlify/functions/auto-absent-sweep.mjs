@@ -203,7 +203,15 @@ async function sweepSchool(db, ownerId) {
   return { ownerId, finalized, markedAbsent };
 }
 
-export async function handler() {
+export async function handler(event = {}) {
+  const scheduled = String(event.headers?.['x-nf-event'] || event.headers?.['X-Nf-Event'] || '') === 'schedule'
+    || event.httpMethod == null;
+  const provided = String(event.headers?.['x-auto-absent-secret'] || event.headers?.['X-Auto-Absent-Secret'] || '');
+  const expected = env('AUTO_ABSENT_SWEEP_SECRET');
+  if (!scheduled && (!expected || provided !== expected)) {
+    return json(401, { ok: false, error: 'Unauthorized.' });
+  }
+
   const serviceAccount = parseServiceAccount();
   if (!serviceAccount) {
     return json(200, {

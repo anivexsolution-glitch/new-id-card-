@@ -4,14 +4,30 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-function json(statusCode, body) {
+function allowedOrigin(origin) {
+  const value = String(origin || '').trim();
+  if (!value) return '';
+  if (value === 'https://theidmaker.netlify.app') return value;
+  if (value === 'https://appassets.androidplatform.net') return value;
+  if (/^https:\/\/[a-z0-9-]+--theidmaker\.netlify\.app$/i.test(value)) return value;
+  if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(value)) return value;
+  return '';
+}
+
+function json(statusCode, body, origin = '') {
+  const allowOrigin = allowedOrigin(origin);
   return {
     statusCode,
     headers: {
       'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      ...(allowOrigin
+        ? {
+            'Access-Control-Allow-Origin': allowOrigin,
+            'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+            'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+            Vary: 'Origin',
+          }
+        : {}),
     },
     body: JSON.stringify(body),
   };
@@ -130,6 +146,32 @@ function readStringField(fields, key) {
   return '';
 }
 
+function isValidSchoolId(schoolId) {
+  return /^[a-zA-Z0-9_-]{1,128}$/.test(schoolId);
+}
+
+async function readFirestoreDoc(path, idToken) {
+  const resp = await fetch(`${firestoreBase()}/${path}`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (resp.status === 404) return null;
+  if (!resp.ok) return undefined;
+  return resp.json();
+}
+
+async function callerCanAccessSchool(schoolId, user) {
+  if (user.uid === schoolId) return true;
+  try {
+    const directory = await readFirestoreDoc(`teacherDirectory/${encodeURIComponent(user.uid)}`, user.idToken);
+    if (!directory?.fields) return false;
+    const ownerId = String(directory.fields.ownerId?.stringValue || '');
+    const status = String(directory.fields.status?.stringValue || '');
+    return ownerId === schoolId && status === 'active';
+  } catch {
+    return false;
+  }
+}
+
 async function readSchoolWhatsAppSettings(schoolId, idToken) {
   try {
     const resp = await fetch(`${firestoreBase()}/whatsappSchoolSettings/${encodeURIComponent(schoolId)}`, {
@@ -222,15 +264,16 @@ function parseBody(event) {
 }
 
 export async function handler(event) {
+  const origin = event.headers?.origin || event.headers?.Origin || '';
   if (event.httpMethod === 'OPTIONS') {
-    return json(204, {});
+    return json(204, {}, origin);
   }
 
   const cfg = whatsappEnv();
   const authHeader = event.headers?.authorization || event.headers?.Authorization || '';
   const user = await verifyFirebaseIdToken(authHeader);
   if (!user) {
-    return json(401, { ok: false, status: 'unauthorized', error: 'Valid Firebase ID token required.' });
+    return json(401, { ok: false, status: 'unauthorized', error: 'Valid Firebase ID token required.' }, origin);
   }
 
   if (event.httpMethod === 'GET') {
@@ -241,18 +284,26 @@ export async function handler(event) {
       templatePresent: cfg.templatePresent,
       templateAbsent: cfg.templateAbsent,
       templateLang: cfg.templateLang,
-    });
+    }, origin);
   }
 
   if (event.httpMethod !== 'POST') {
-    return json(405, { ok: false, status: 'failed', error: 'Method not allowed.' });
+    return json(405, { ok: false, status: 'failed', error: 'Method not allowed.' }, origin);
   }
 
   const body = parseBody(event);
   const action = body.action === 'test' ? 'test' : 'send';
   const schoolId = String(body.schoolId || '').trim();
-  if (!schoolId) {
-    return json(200, { ok: false, status: 'failed', error: 'schoolId is required.' });
+  if (!schoolId || !isValidSchoolId(schoolId)) {
+    return json(200, { ok: false, status: 'failed', error: 'schoolId is required.' }, origin);
+  }
+
+  if (!(await callerCanAccessSchool(schoolId, user))) {
+    return json(403, {
+      ok: false,
+      status: 'unauthorized',
+      error: 'You can send WhatsApp alerts only for your own school.',
+    }, origin);
   }
 
   const preview = messagePreview(body);
@@ -263,25 +314,28 @@ export async function handler(event) {
       status: 'invalid_phone',
       error: 'Parent mobile number is missing or invalid.',
       messageText: preview,
-    });
+    }, origin);
   }
 
+  let schoolSettings = null;
   if (action === 'send') {
-    const settings = await readSchoolWhatsAppSettings(schoolId, user.idToken);
-    if (settings && settings.enabled !== true) {
+    schoolSettings = await readSchoolWhatsAppSettings(schoolId, user.idToken);
+    if (!schoolSettings || schoolSettings.enabled !== true) {
       return json(200, {
         ok: false,
-        status: 'disabled',
-        error: 'Parent WhatsApp notifications are turned off for this school.',
+        status: schoolSettings ? 'disabled' : 'failed',
+        error: schoolSettings
+          ? 'Parent WhatsApp notifications are turned off for this school.'
+          : 'Could not read WhatsApp settings for this school.',
         messageText: preview,
-      });
+      }, origin);
     }
   } else if (user.uid !== schoolId) {
     return json(403, {
       ok: false,
       status: 'unauthorized',
       error: 'Only the school administrator can send a WhatsApp test message.',
-    });
+    }, origin);
   }
 
   if (!cfg.configured) {
@@ -291,16 +345,30 @@ export async function handler(event) {
       error: 'WhatsApp Cloud API is not configured on Netlify. Set WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID.',
       messageText: preview,
       parentPhone: phone,
-    });
+    }, origin);
   }
 
   const notificationType = body.notificationType === 'absent' || body.attendanceStatus === 'absent' ? 'absent' : 'present';
   const requestedTemplate = String(body.templateName || '').trim();
+  const allowedTemplates = new Set(
+    [
+      cfg.templatePresent,
+      cfg.templateAbsent,
+      schoolSettings?.templatePresent,
+      schoolSettings?.templateAbsent,
+      'hello_world',
+      'attendance_present',
+      'attendance_absent',
+    ].filter(Boolean)
+  );
   const templateName =
     action === 'test'
       ? 'hello_world'
-      : requestedTemplate ||
-        (notificationType === 'absent' ? cfg.templateAbsent : cfg.templatePresent);
+      : allowedTemplates.has(requestedTemplate)
+        ? requestedTemplate
+        : notificationType === 'absent'
+          ? cfg.templateAbsent
+          : cfg.templatePresent;
   const payload = templatePayload({
     to: phone,
     templateName,
@@ -319,7 +387,7 @@ export async function handler(event) {
         templateName,
         messageText: preview,
         parentPhone: phone,
-      });
+      }, origin);
     }
     return json(200, {
       ok: true,
@@ -328,7 +396,7 @@ export async function handler(event) {
       templateName,
       messageText: preview,
       parentPhone: phone,
-    });
+    }, origin);
   } catch (err) {
     return json(200, {
       ok: false,
@@ -337,7 +405,7 @@ export async function handler(event) {
       templateName,
       messageText: preview,
       parentPhone: phone,
-    });
+    }, origin);
   }
 }
 
